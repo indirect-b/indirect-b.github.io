@@ -279,7 +279,14 @@ function sendDataAvailable(initDataUnsafe) {
 }
 
 function canSendData() {
-  return !!tg && sendDataAvailable(tg.initDataUnsafe);
+  // sendData exists only on reply-keyboard launches. Two ways it
+  // can be missing: the launch carries a query_id (inline / menu),
+  // or the client simply has no sendData function at all (menu
+  // launches on some clients carry no query_id AND no sendData —
+  // live, 6 Dec 2026: "Set alert" queued an alert the app could
+  // never send). Both must fall back to the deep link.
+  return !!tg && typeof tg.sendData === "function" &&
+    sendDataAvailable(tg.initDataUnsafe);
 }
 
 // Deep-link start params allow only [A-Za-z0-9_-]: the decimal point
@@ -298,6 +305,33 @@ function buildAlertDeepLink(botUsername, target) {
 function showSendNote(show) {
   var note = el("send-note");
   if (note) note.hidden = !show;
+}
+
+// The alert deep link, kept visible whenever sendData cannot
+// deliver the alert (inline / menu launch, or no sendData at all).
+// It is rendered from the current input on every keystroke and at
+// init — NOT only behind a click handler or an exception — so the
+// user always sees a tappable way to set the alert (live bug,
+// 6 Dec 2026: tapping "Set alert" from the menu launch did nothing
+// at all — no notice, no link, no confirmation — because the tap
+// never reached the handler, see dismissReveal / styles.css).
+function renderAlertLink() {
+  var linkWrap = el("alert-link-wrap");
+  var link = el("alert-deeplink");
+  if (!linkWrap || !link) return;
+  var target = validateAlertTarget(el("input-alert").value);
+  if (target == null || canSendData()) {
+    linkWrap.hidden = true;
+    return;
+  }
+  var url = buildAlertDeepLink(state.botUsername, target);
+  if (!url) {
+    linkWrap.hidden = true;
+    return;
+  }
+  link.href = url;
+  link.textContent = "Set a $" + target + " alert in chat →";
+  linkWrap.hidden = false;
 }
 
 function validateRaffleTitle(raw) {
@@ -756,10 +790,23 @@ function dismissReveal() {
   r.dataset.done = "1";
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     r.hidden = true;
+    // Inline display:none as well: the stylesheet sets
+    // `#reveal { display: flex }`, which overrides the UA's
+    // `[hidden] { display: none }` — without this the overlay stays
+    // rendered (invisible, opacity 0) over the whole viewport at
+    // z-index 50 and eats EVERY tap. That is exactly why "Set alert"
+    // did nothing live from the menu launch (6 Dec 2026): the app
+    // rendered and the pulse worked, but no button could be tapped.
+    // The styles.css `#reveal[hidden]` rule is the same fix from
+    // the CSS side; this inline style covers a stale cached CSS.
+    r.style.display = "none";
     return;
   }
   r.classList.add("reveal-out");
-  setTimeout(function () { r.hidden = true; }, 600);
+  setTimeout(function () {
+    r.hidden = true;
+    r.style.display = "none";
+  }, 600);
 }
 
 /* ---------- Init ---------- */
@@ -923,7 +970,6 @@ function init() {
     var target = validateAlertTarget(el("input-alert").value);
     var hint = el("alert-hint");
     var linkWrap = el("alert-link-wrap");
-    var link = el("alert-deeplink");
     if (target == null) {
       hint.textContent = "Enter a price above zero, e.g. 0.05.";
       el("input-alert").classList.add("invalid");
@@ -936,14 +982,11 @@ function init() {
       // Inline / menu launch: sendData cannot deliver this alert.
       // Offer the deep link that sets the same alert from the bot's
       // DM instead of queueing a send that will never arrive.
-      var url = buildAlertDeepLink(state.botUsername, target);
-      if (url && link && linkWrap) {
-        link.href = url;
-        link.textContent = "Set a $" + target + " alert in chat →";
-        linkWrap.hidden = false;
-        hint.textContent = "This view can't send to the bot — tap the link to set the alert.";
-      } else {
+      renderAlertLink();
+      if (el("alert-link-wrap").hidden) {
         hint.textContent = "This view can't send to the bot — set it with /alert " + target + " in chat.";
+      } else {
+        hint.textContent = "This view can't send to the bot — tap the link to set the alert.";
       }
       state.pending.alert = null;
       haptic("select");
@@ -956,6 +999,10 @@ function init() {
     haptic("select");
     updateMainButton();
   });
+
+  // Keep the deep link in sync with what the user types, so it is
+  // already visible before any tap in an inline / menu launch.
+  el("input-alert").addEventListener("input", renderAlertLink);
 
   el("set-token").addEventListener("click", function () {
     var parsed = validateContract(el("input-contract").value);
@@ -982,6 +1029,7 @@ function init() {
     tg.MainButton.onClick(applyChanges);
   }
   updateMainButton();
+  renderAlertLink();
   fetchPrice();
   state.refreshTimer = setInterval(fetchPrice, 60000);
 }
