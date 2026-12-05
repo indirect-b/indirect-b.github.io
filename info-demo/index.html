@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Demo Cuts barbershop: services and prices, FAQ, opening hours, and a callback request.">
+<meta name="theme-color" content="#1e4a38">
+<title>Demo Cuts — Barbershop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231e4a38'/%3E%3Crect x='13' width='6' height='32' fill='%23c23b2e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div class="loader" id="loader" aria-hidden="true">
+  <div class="loader-mark">
+    <span class="loader-name">Demo Cuts</span>
+    <span class="loader-stripe"></span>
+    <span class="loader-sub">Barbershop</span>
+  </div>
+</div>
+
+<main id="app" class="app" hidden>
+  <header class="hero">
+    <figure class="hero-photo">
+      <img src="photos/barber-at-work.jpg" alt="A barber cutting a customer's hair in the shop" width="1280" height="853" fetchpriority="high">
+      <figcaption class="hero-caption">In the chair, Saturday morning</figcaption>
+    </figure>
+    <div class="hero-body">
+      <p class="eyebrow">Barbershop &middot; Springfield</p>
+      <h1 class="wordmark">Demo<br>Cuts</h1>
+      <p class="tagline" id="tagline"></p>
+      <p class="open-pill" id="open-pill"><span class="open-dot" aria-hidden="true"></span><span id="open-text">Checking hours&hellip;</span></p>
+    </div>
+  </header>
+
+  <nav class="jumpnav" aria-label="Sections">
+    <a href="#services">Services</a>
+    <a href="#faq">Questions</a>
+    <a href="#hours">Hours</a>
+    <a href="#visit">Visit</a>
+  </nav>
+
+  <section class="section" id="services" aria-labelledby="services-title">
+    <div class="section-head">
+      <h2 id="services-title">The price list</h2>
+      <p class="section-note">Tap a service to put it on your ticket.</p>
+    </div>
+    <ul class="price-list" id="service-list"></ul>
+    <p class="fineprint">Walk-ins welcome. Cash and all major cards, Apple Pay and Google Pay.</p>
+  </section>
+
+  <section class="section ticket-section" id="ticket" aria-labelledby="ticket-title" hidden>
+    <div class="ticket" id="ticket-card">
+      <div class="ticket-top">
+        <p class="ticket-eyebrow">Callback request</p>
+        <h2 id="ticket-title">Your ticket</h2>
+        <p class="ticket-service"><span id="ticket-service-name"></span><span class="ticket-dots" aria-hidden="true"></span><span id="ticket-service-price" class="ticket-price"></span></p>
+        <p class="ticket-desc" id="ticket-service-desc"></p>
+      </div>
+      <div class="ticket-perforation" aria-hidden="true"></div>
+      <div class="ticket-bottom">
+        <label class="field">
+          <span class="field-label">Your name <span class="optional">(optional)</span></span>
+          <input type="text" id="field-name" maxlength="60" autocomplete="name" placeholder="So we know who to ask for">
+        </label>
+        <label class="field">
+          <span class="field-label">Anything to add? <span class="optional">(optional)</span></span>
+          <input type="text" id="field-note" maxlength="200" placeholder="e.g. Saturday morning, if possible">
+        </label>
+        <p class="ticket-hint" id="ticket-hint">We call back during opening hours. No need to wait by the phone.</p>
+        <button type="button" class="send-btn" id="send-btn">Request callback</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="section-head">
+      <h2 id="faq-title">Questions</h2>
+      <p class="section-note">Nine answers, straight from the shop.</p>
+    </div>
+    <label class="search">
+      <span class="visually-hidden">Search the FAQ</span>
+      <input type="search" id="faq-search" placeholder="Search, e.g. price, parking, kids" autocomplete="off">
+    </label>
+    <div class="faq-list" id="faq-list"></div>
+    <p class="faq-empty" id="faq-empty" hidden>Nothing on that one. Try another word, or ask us when you call.</p>
+  </section>
+
+  <section class="section" id="hours" aria-labelledby="hours-title">
+    <div class="section-head">
+      <h2 id="hours-title">Hours</h2>
+      <p class="section-note">Sunday we rest the clippers.</p>
+    </div>
+    <ul class="hours-list" id="hours-list"></ul>
+  </section>
+
+  <section class="section" id="visit" aria-labelledby="visit-title">
+    <div class="section-head">
+      <h2 id="visit-title">Visit</h2>
+    </div>
+    <address class="visit-block">
+      <p class="visit-address" id="visit-address"></p>
+      <p class="visit-line"><a id="visit-maps" href="#" target="_blank" rel="noopener">Open in Google Maps <span aria-hidden="true">&nearr;</span></a></p>
+      <p class="visit-line"><a id="visit-phone" href="#">Call the shop</a></p>
+      <p class="visit-line"><a id="visit-email" href="#">Email the shop</a></p>
+    </address>
+  </section>
+
+  <footer class="footer">
+    <p>Demo Cuts is a demo shop. Prices and answers here come from the bot, not from a price board.</p>
+    <p>Photo: Mostafa Meraji, <a href="https://creativecommons.org/licenses/by-sa/4.0" target="_blank" rel="noopener">CC BY-SA 4.0</a>, via <a href="https://commons.wikimedia.org/wiki/File:Barber_shop_from_Iran.jpg" target="_blank" rel="noopener">Wikimedia Commons</a>.</p>
+  </footer>
+</main>
+
+<main id="app-error" class="app-error" hidden>
+  <p class="error-mark">Demo Cuts</p>
+  <h1>This page opens from the bot</h1>
+  <p>Open the shop from the Demo Cuts bot in Telegram and the services, prices and FAQ will be here.</p>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
