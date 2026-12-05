@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!-- Design: Hybrid (Brand header / Product task) | Vibe: The Ledger — a paper
+     appointment book, ruled lines, ink, one barber-green accent | Layout:
+     single ruled column, vertical time ledger | Color: Restrained paper/ink -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo Cuts — Appointment Book</title>
+<meta name="description" content="Book an appointment at Demo Cuts. Same services, same free times as the bot, no typing.">
+<meta property="og:title" content="Demo Cuts — Appointment Book">
+<meta property="og:description" content="Pick a service, a day and an open time. The book writes itself.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231E5B4A'/%3E%3Ctext x='16' y='22' font-family='Georgia,serif' font-size='17' fill='%23F7F5F0' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="reveal" aria-hidden="true">
+  <div class="reveal-inner">
+    <div class="reveal-mark">Demo Cuts</div>
+    <div class="reveal-rule"><span></span></div>
+    <div class="reveal-sub">The appointment book</div>
+  </div>
+</div>
+
+<main id="app" hidden>
+  <header class="masthead">
+    <p class="eyebrow">Demo Cuts &middot; Barber shop</p>
+    <h1>The appointment book</h1>
+    <p class="lede">Pick a service, a day and an open time. The book writes itself, and the shop reminds you an hour before.</p>
+    <figure class="hero">
+      <img src="images/hero.webp" alt="A barber cutting a customer's hair in the shop" width="900" height="900" fetchpriority="high">
+      <figcaption>Open daily 09:00&ndash;20:00 &middot; Walk-ins welcome, bookings first</figcaption>
+    </figure>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Appointment book sections">
+    <button id="tab-book" class="tab active" role="tab" aria-selected="true" data-tab="book">Book</button>
+    <button id="tab-mine" class="tab" role="tab" aria-selected="false" data-tab="mine">My bookings <span id="mine-count" class="count" hidden></span></button>
+  </nav>
+
+  <section id="screen-book" class="screen" role="tabpanel" aria-labelledby="tab-book">
+    <h2 class="section-title"><span class="num">1</span> Service</h2>
+    <ul id="service-list" class="ledger"></ul>
+
+    <h2 class="section-title"><span class="num">2</span> Day</h2>
+    <div id="day-strip" class="day-strip" role="group" aria-label="Pick a day"></div>
+
+    <h2 class="section-title"><span class="num">3</span> Time</h2>
+    <p class="hint" id="slot-hint">Open times for the chosen day. Taken times are not listed.</p>
+    <ol id="slot-list" class="timeline"></ol>
+    <p id="slot-empty" class="empty" hidden>No open times that day. Try another day.</p>
+
+    <h2 class="section-title"><span class="num">4</span> Your name</h2>
+    <label class="field-label" for="name-input">The name the booking is under</label>
+    <input id="name-input" type="text" autocomplete="name" maxlength="100" placeholder="Your name">
+    <p id="name-error" class="field-error" hidden></p>
+
+    <div id="entry" class="entry" hidden>
+      <p class="entry-kicker">The entry, as it will read in the book</p>
+      <p class="entry-line"><span id="entry-service"></span></p>
+      <p class="entry-line"><span id="entry-when"></span></p>
+      <p class="entry-line entry-price"><span id="entry-price"></span></p>
+    </div>
+    <button id="confirm-btn" class="confirm" type="button" disabled>Choose a service, day and time</button>
+    <p id="send-note" class="hint" hidden>This preview runs outside Telegram. Open it from the bot to send the booking.</p>
+  </section>
+
+  <section id="screen-mine" class="screen" role="tabpanel" aria-labelledby="tab-mine" hidden>
+    <h2 class="section-title">My bookings</h2>
+    <ul id="booking-list" class="ledger bookings"></ul>
+    <p id="mine-empty" class="empty" hidden>No appointments yet. The first line of the book is yours to write.</p>
+    <p class="hint">Cancelling frees the time again. Rescheduling moves the booking to another open time; the old time frees up too.</p>
+  </section>
+
+  <footer class="credit">
+    <p>Open daily 09:00&ndash;20:00. Reminder one hour before your appointment.</p>
+    <p>Photo: &ldquo;Barbershop haircutting session&rdquo; by Hair Spies, licensed under <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, via Wikimedia Commons. Full source: see PHOTO-SOURCES.md.</p>
+  </footer>
+</main>
+
+<p id="no-snapshot" class="no-snapshot" hidden>Open the appointment book from the Demo Cuts bot and it will show the real services and open times.</p>
+
+<script src="app.js"></script>
+</body>
+</html>
