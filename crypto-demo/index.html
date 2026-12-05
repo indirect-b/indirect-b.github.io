@@ -44,6 +44,11 @@
       your group's admin panel to see group health, the watch log, and
       controls.
     </div>
+    <div id="send-note" class="notice" hidden>
+      This view can't send changes to the bot — Telegram only delivers
+      Mini App data when the app is opened from the bot's keyboard
+      button. Use /alert &lt;price&gt; and /admin in chat instead.
+    </div>
 
     <!-- Token setup (standalone mode only) -->
     <section class="panel" id="token-setup" hidden>
@@ -163,6 +168,7 @@
         <p class="hint" id="alert-hint">A number above zero.</p>
       </div>
       <button class="primary-btn" id="alert-set" type="button">Set alert</button>
+      <p class="hint" id="alert-link-wrap" hidden><a id="alert-deeplink" href="#">Set this alert in chat →</a></p>
     </section>
 
     <footer class="credit">

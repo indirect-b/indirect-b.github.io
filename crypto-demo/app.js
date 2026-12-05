@@ -14,6 +14,15 @@
  * re-checks every value server-side (see webapp_admin.py) — the
  * client can never change a price, a setting outside the whitelist,
  * or a group it is not an admin of.
+ *
+ * sendData only works when the app was launched from a reply-keyboard
+ * button. From an inline button or the menu button it throws — the
+ * app detects that launch (initData carries a query_id there) and
+ * never pretends to send: it shows a notice, and for a price alert
+ * it offers a deep link (t.me/<bot>?start=alert_<price>) that the
+ * bot handles as /start. Swallowing the sendData error and closing
+ * the app used to make "Set alert" silently do nothing (live bug,
+ * 6 Dec 2026).
  */
 
 "use strict";
@@ -257,6 +266,40 @@ function validateAlertTarget(raw) {
   return n;
 }
 
+/* ---------- sendData availability ---------- */
+
+// Telegram delivers sendData ONLY for apps launched from a
+// reply-keyboard button (KeyboardButton.web_app). Inline-keyboard and
+// menu-button launches carry a query_id in initData instead — there
+// the app must answer via answerWebAppQuery (needs a backend) and
+// sendData throws. initData is empty for keyboard launches, so the
+// presence of a query_id is the launch-mode signal.
+function sendDataAvailable(initDataUnsafe) {
+  return !(initDataUnsafe && initDataUnsafe.query_id);
+}
+
+function canSendData() {
+  return !!tg && sendDataAvailable(tg.initDataUnsafe);
+}
+
+// Deep-link start params allow only [A-Za-z0-9_-]: the decimal point
+// in a price becomes "_", e.g. 0.05 -> "0_05". The bot decodes it
+// back (see features.decode_alert_target).
+function encodeAlertTarget(target) {
+  return String(target).replace(".", "_");
+}
+
+function buildAlertDeepLink(botUsername, target) {
+  if (!botUsername || target == null) return null;
+  return "https://t.me/" + botUsername + "?start=alert_" +
+    encodeAlertTarget(target);
+}
+
+function showSendNote(show) {
+  var note = el("send-note");
+  if (note) note.hidden = !show;
+}
+
 function validateRaffleTitle(raw) {
   if (typeof raw !== "string") return null;
   var t = raw.trim();
@@ -287,6 +330,9 @@ function haptic(kind) {
 var state = {
   snapshot: null,
   token: { symbol: "BTC", contract: "", chain: "solana", coingecko_id: "bitcoin" },
+  // Fallback when the app opens with no snapshot (menu button): this
+  // demo bot's own public username, used for the alert deep link.
+  botUsername: "indirect_crypto_demo_bot",
   live: null, // parsed price info + fetchedAt
   liveError: null,
   pending: { settings: {}, floodLimit: null, lockdown: null, pulseNow: false, raffle: null, alert: null },
@@ -397,7 +443,7 @@ function renderPulse() {
     meta.push(["Buys / sells (24h)", fmtCount(info.buys) + " / " + fmtCount(info.sells)]);
   }
   if (info.liquidity_usd != null) meta.push(["Liquidity", fmtCompact(info.liquidity_usd)]);
-  if (info.dex) meta.push(["DEX", info.dex + (info.chain ? " · " + info.chain : "")]);
+  if (info.dex) meta.push(["DEX", escapeHtml(info.dex + (info.chain ? " · " + info.chain : ""))]);
   if (info.pair_url) {
     meta.push(["Chart", '<a href="' + escapeHtml(info.pair_url) + '" target="_blank" rel="noopener">Dexscreener ↗</a>']);
   }
@@ -623,7 +669,16 @@ function updateMainButton() {
   var n = countPending(state.pending);
   if (!tg) return;
   var btn = tg.MainButton;
-  if (!n) { btn.hide(); return; }
+  if (!n) { btn.hide(); showSendNote(false); return; }
+  if (!canSendData()) {
+    // Inline / menu launch: the MainButton's sendData would throw.
+    // Don't show a button that silently does nothing — the notice
+    // tells the user where to apply the change instead.
+    btn.hide();
+    showSendNote(true);
+    return;
+  }
+  showSendNote(false);
   btn.setText("Apply " + n + (n === 1 ? " change" : " changes"));
   btn.show();
 }
@@ -632,17 +687,28 @@ function applyChanges() {
   var payload = buildPayload(state.pending, chatId());
   if (!payload) return;
   delete payload._changes;
-  if (tg) {
-    try {
-      tg.sendData(JSON.stringify(payload));
-    } catch (e) { /* fall through to the preview below */ }
-  }
-  haptic("success");
   if (!tg) {
     // Preview mode (outside Telegram): nothing was sent. The note at the
     // top of the app already says to open it inside Telegram to apply.
     return;
   }
+  if (!canSendData()) {
+    // Never pretend the send worked: stay open and point at the
+    // notice (and, for an alert, at the deep link in the alert card).
+    showSendNote(true);
+    haptic("error");
+    return;
+  }
+  try {
+    tg.sendData(JSON.stringify(payload));
+  } catch (e) {
+    // sendData failed (client restriction, closed app, ...): say so
+    // and stay open instead of closing on a failed send.
+    showSendNote(true);
+    haptic("error");
+    return;
+  }
+  haptic("success");
   setTimeout(function () { try { tg.close(); } catch (e) {} }, 1200);
 }
 
@@ -722,6 +788,7 @@ function init() {
   }
   state.snapshot = snap;
   if (snap) {
+    if (snap.bot_username) state.botUsername = snap.bot_username;
     if (snap.token) {
       state.token = {
         symbol: snap.token.symbol || state.token.symbol,
@@ -855,13 +922,35 @@ function init() {
   el("alert-set").addEventListener("click", function () {
     var target = validateAlertTarget(el("input-alert").value);
     var hint = el("alert-hint");
+    var linkWrap = el("alert-link-wrap");
+    var link = el("alert-deeplink");
     if (target == null) {
       hint.textContent = "Enter a price above zero, e.g. 0.05.";
       el("input-alert").classList.add("invalid");
+      if (linkWrap) linkWrap.hidden = true;
       haptic("error");
       return;
     }
     el("input-alert").classList.remove("invalid");
+    if (!canSendData()) {
+      // Inline / menu launch: sendData cannot deliver this alert.
+      // Offer the deep link that sets the same alert from the bot's
+      // DM instead of queueing a send that will never arrive.
+      var url = buildAlertDeepLink(state.botUsername, target);
+      if (url && link && linkWrap) {
+        link.href = url;
+        link.textContent = "Set a $" + target + " alert in chat →";
+        linkWrap.hidden = false;
+        hint.textContent = "This view can't send to the bot — tap the link to set the alert.";
+      } else {
+        hint.textContent = "This view can't send to the bot — set it with /alert " + target + " in chat.";
+      }
+      state.pending.alert = null;
+      haptic("select");
+      updateMainButton();
+      return;
+    }
+    if (linkWrap) linkWrap.hidden = true;
     state.pending.alert = { target: target };
     hint.textContent = "Alert queued — apply below. The bot DMs you when it crosses.";
     haptic("select");
@@ -927,5 +1016,8 @@ if (typeof module !== "undefined" && module.exports) {
     countPending: countPending,
     validateAlertTarget: validateAlertTarget,
     validateRaffleTitle: validateRaffleTitle,
+    sendDataAvailable: sendDataAvailable,
+    encodeAlertTarget: encodeAlertTarget,
+    buildAlertDeepLink: buildAlertDeepLink,
   };
 }
