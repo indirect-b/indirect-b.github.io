@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<!-- Design: Product (Compact) | Vibe: Switchboard ledger | Layout: single-column ruled board, sticky tabs | Color: Restrained, signal paper + vermilion action + pine-teal healthy -->
+<!-- Concept: "The Switchboard." One board, every group a line: member bars, toggle keys, and one big Announce key that reaches all groups at once. The audit log is the ledger underneath. -->
+<!-- Divergence log: default rejected was the dark terminal command center (near-black, neon red/green, mono everywhere) — guessable from "moderation dashboard" alone. Second-order trap rejected was the editorial-serif light dashboard. This register is a paper ledger switchboard: warm paper ground, vermilion for action, pine-teal for healthy, ruled rows instead of card grids, an antenna mark instead of a shield. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Control Room — Multi-Group Manager</title>
+  <meta name="description" content="Control Room: the switchboard for a multi-group Telegram bot. Every group on one board, broadcasts to all groups at once, shared bans, keyword alerts, lockdowns, and the audit ledger.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%23c2410c'/%3E%3Cpath d='M24 38V20' stroke='%23fffdf7' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M17 38h14' stroke='%23fffdf7' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='15' r='2.6' fill='%23fffdf7'/%3E%3Cpath d='M15.5 10.5a12 12 0 0 1 17 0M11.5 6.5a17.5 17.5 0 0 1 25 0' fill='none' stroke='%23fffdf7' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Branded loading reveal: mark + name + one line. Dismissed by app.js
+       (or by the 2s backstop below if JS fails). -->
+  <div id="reveal" aria-hidden="true">
+    <div class="reveal-inner">
+      <div class="reveal-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M24 40V20"/><path d="M17 40h14"/><circle cx="24" cy="15" r="2.6" fill="currentColor" stroke="none"/><path d="M15.5 10.5a12 12 0 0 1 17 0"/><path d="M11.5 6.5a17.5 17.5 0 0 1 25 0"/></svg></div>
+      <div class="reveal-name">Control Room</div>
+      <div class="reveal-greet">All groups, one board.</div>
+    </div>
+  </div>
+  <script>setTimeout(function(){var r=document.getElementById('reveal');if(r&&!r.dataset.done){r.style.display='none';}},2000);</script>
+
+  <div id="app">
+    <header class="board-head">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M24 40V20"/><path d="M17 40h14"/><circle cx="24" cy="15" r="2.6" fill="currentColor" stroke="none"/><path d="M15.5 10.5a12 12 0 0 1 17 0"/><path d="M11.5 6.5a17.5 17.5 0 0 1 25 0"/></svg></span>
+        <div class="brand-text">
+          <h1>Control Room</h1>
+          <p id="board-line">All groups, one board.</p>
+        </div>
+      </div>
+      <span class="status-pill" id="status-pill">—</span>
+    </header>
+
+    <div id="outside-note" class="notice" hidden>
+      You are previewing outside Telegram. Open Control Room from the bot
+      to manage your groups — the board below shows the demo data only
+      when the bot sends it.
+    </div>
+    <div id="notadmin-note" class="notice" hidden>
+      This board is for bot admins. Open Control Room from the bot as an
+      admin to manage your groups.
+    </div>
+    <p id="send-status" class="notice" hidden></p>
+
+    <nav class="tabs" role="tablist" aria-label="Control Room sections">
+      <button type="button" role="tab" data-tab="groups" aria-selected="true" id="tabbtn-groups">Groups</button>
+      <button type="button" role="tab" data-tab="broadcast" aria-selected="false" id="tabbtn-broadcast">Broadcast</button>
+      <button type="button" role="tab" data-tab="safety" aria-selected="false" id="tabbtn-safety">Safety</button>
+      <button type="button" role="tab" data-tab="activity" aria-selected="false" id="tabbtn-activity">Activity</button>
+    </nav>
+
+    <main>
+      <!-- Groups: the board -->
+      <section class="tab-panel" id="tab-groups" role="tabpanel" aria-labelledby="tabbtn-groups">
+        <div class="totals" id="totals"></div>
+        <div id="group-board"></div>
+        <p class="empty" id="groups-empty" hidden>No groups yet. Add the bot to a group as an admin and it will appear on this board.</p>
+      </section>
+
+      <!-- Broadcast: the Announce key -->
+      <section class="tab-panel" id="tab-broadcast" role="tabpanel" aria-labelledby="tabbtn-broadcast" hidden>
+        <div class="panel-block">
+          <h2>Broadcast</h2>
+          <p class="sub">One message, every group you pick. It goes out the moment you apply.</p>
+          <div class="field">
+            <label for="bc-text">Message</label>
+            <textarea id="bc-text" rows="4" maxlength="4000" placeholder="Write the announcement for your groups…"></textarea>
+            <p class="hint"><span id="bc-count">0</span> / 4000 characters</p>
+          </div>
+          <div class="field">
+            <span class="field-label" id="bc-targets-label">Send to</span>
+            <div class="chips" id="bc-targets" role="group" aria-labelledby="bc-targets-label"></div>
+          </div>
+          <button class="primary-btn announce-btn" id="bc-send-now" type="button">Queue broadcast — send now</button>
+          <p class="hint" id="bc-note">Queued broadcasts go to the bot when you apply.</p>
+        </div>
+
+        <div class="panel-block">
+          <h2>Schedule for later</h2>
+          <p class="sub">Times are UTC, like /schedule in the bot.</p>
+          <div class="field">
+            <label for="sched-when">Send at (UTC)</label>
+            <input id="sched-when" type="datetime-local" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="sched-text">Message</label>
+            <input id="sched-text" type="text" autocomplete="off" maxlength="4000" placeholder="Scheduled announcement…">
+            <p class="hint" id="sched-hint">Pick a future time and write the message.</p>
+          </div>
+          <button class="primary-btn" id="sched-queue" type="button">Queue scheduled broadcast</button>
+        </div>
+
+        <div class="panel-block" id="bc-queued-block" hidden>
+          <h2>Queued this visit</h2>
+          <ul class="queued" id="bc-queued"></ul>
+        </div>
+
+        <div class="panel-block">
+          <h2>Pending scheduled</h2>
+          <p class="sub">Broadcasts waiting for their time, from the bot.</p>
+          <ul class="sched-list" id="sched-list"></ul>
+          <p class="empty" id="sched-empty" hidden>No scheduled broadcasts pending.</p>
+        </div>
+      </section>
+
+      <!-- Safety: bans, watchwords, lockdown, flags -->
+      <section class="tab-panel" id="tab-safety" role="tabpanel" aria-labelledby="tabbtn-safety" hidden>
+        <div class="panel-block lockdown-block" id="lockdown-block">
+          <div>
+            <h2>Lockdown</h2>
+            <p class="sub" id="lockdown-state">All groups open.</p>
+          </div>
+          <div class="row-btns">
+            <button class="danger-btn" id="lock-all" type="button">Lock all groups</button>
+            <button class="ghost-btn" id="unlock-all" type="button">Unlock all</button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <h2>Shared ban list</h2>
+          <p class="sub">Banned users are removed from every group, and flagged if they rejoin anywhere.</p>
+          <ul class="ban-list" id="ban-list"></ul>
+          <p class="empty" id="ban-empty" hidden>No one on the shared ban list.</p>
+          <div class="field">
+            <label for="ban-user">Add a global ban — user ID</label>
+            <input id="ban-user" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789">
+          </div>
+          <div class="field">
+            <label for="ban-reason">Reason (optional)</label>
+            <input id="ban-reason" type="text" autocomplete="off" maxlength="200" placeholder="e.g. raid spam">
+            <p class="hint" id="ban-hint">A number — the Telegram user ID.</p>
+          </div>
+          <button class="danger-btn" id="ban-add" type="button">Queue global ban</button>
+        </div>
+
+        <div class="panel-block">
+          <h2>Keyword alerts</h2>
+          <p class="sub">Any match in any group is flagged to the admins.</p>
+          <div class="chips" id="word-chips"></div>
+          <p class="empty" id="word-empty" hidden>No watchwords yet.</p>
+          <div class="field">
+            <label for="word-input">Watch a new word</label>
+            <input id="word-input" type="text" autocomplete="off" maxlength="50" placeholder="e.g. scam">
+            <p class="hint" id="word-hint">One word or short phrase, 1–50 characters.</p>
+          </div>
+          <button class="primary-btn" id="word-add" type="button">Queue watchword</button>
+        </div>
+
+        <div class="panel-block">
+          <h2>Auto-flags</h2>
+          <p class="sub">Banned users rejoining, and keyword hits — newest first.</p>
+          <ul class="flag-list" id="flag-list"></ul>
+          <p class="empty" id="flag-empty" hidden>No flags raised yet.</p>
+        </div>
+      </section>
+
+      <!-- Activity: stats, top groups, audit ledger -->
+      <section class="tab-panel" id="tab-activity" role="tabpanel" aria-labelledby="tabbtn-activity" hidden>
+        <div class="panel-block">
+          <h2>Across all groups</h2>
+          <p class="sub">Every number comes from the bot's own database.</p>
+          <div class="stats" id="stats"></div>
+          <p class="empty" id="stats-empty" hidden>No activity recorded yet — the numbers appear once the bot starts working in the groups.</p>
+        </div>
+
+        <div class="panel-block">
+          <h2>Top groups</h2>
+          <p class="sub">Ranked by members. Bars are sized against the largest group.</p>
+          <ol class="top-list" id="top-list"></ol>
+          <p class="empty" id="top-empty" hidden>No groups yet.</p>
+        </div>
+
+        <div class="panel-block">
+          <h2>Audit ledger</h2>
+          <p class="sub">Every admin action, newest first.</p>
+          <ul class="audit" id="audit-list"></ul>
+          <p class="empty" id="audit-empty" hidden>Nothing logged yet.</p>
+          <p class="fineprint" id="snapshot-note"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="credit">
+      Numbers come from the bot's own database, snapshot <span id="snapshot-time">—</span> — reopen the app to refresh them.
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
