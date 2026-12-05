@@ -5,14 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Demo Cafe — Order in Telegram</title>
   <meta name="description" content="Demo Cafe: coffee, cold drinks, and dessert. Order inside Telegram and pay by card, USDT, or TON.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23b45309'/%3E%3Cpath d='M13 19h18v6a9 9 0 0 1-18 0v-6zM31 21h3a4 4 0 0 1 0 8h-3M12 38h24M18 12c0-2 2-2 2-4M24 12c0-2 2-2 2-4' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preload" as="image" href="images/hero.webp">
+  <link rel="preload" as="image" href="images/espresso.webp">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Branded loading reveal: warm photo, brand mark, time-of-day greeting.
+       Dismissed by app.js (or by the 2.5s backstop below if JS fails). -->
+  <div id="reveal" aria-hidden="true">
+    <div class="reveal-bg" role="img" aria-label="A steaming cup of coffee in warm morning light"></div>
+    <div class="reveal-shade"></div>
+    <div class="reveal-inner">
+      <div class="reveal-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h11v5a5 5 0 0 1-11 0V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 19h14"/><path d="M8 5.5c0-1 1-1 1-2M12 5.5c0-1 1-1 1-2"/></svg></div>
+      <div class="reveal-name">Demo Cafe</div>
+      <div class="reveal-greet" id="reveal-greet">Good morning. Coffee's on.</div>
+    </div>
+  </div>
+  <script>setTimeout(function(){var r=document.getElementById('reveal');if(r&&!r.dataset.done){r.style.display='none';}},2500);</script>
   <div id="app">
     <header class="shop-head">
-      <h1>Demo Cafe</h1>
-      <p>Coffee, cold drinks, and dessert. Order here, pay by card, USDT, or TON.</p>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h11v5a5 5 0 0 1-11 0V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 19h14"/><path d="M8 5.5c0-1 1-1 1-2M12 5.5c0-1 1-1 1-2"/></svg></span>
+        <div class="brand-text">
+          <h1>Demo Cafe</h1>
+          <p>Coffee, cold drinks, and dessert. Order here, pay by card, USDT, or TON.</p>
+        </div>
+      </div>
     </header>
 
     <div id="outside-note" class="notice" hidden>
@@ -114,6 +134,7 @@
         <pre class="debug" id="debug-json" hidden></pre>
       </section>
     </main>
+    <footer class="credit">Photos via Openverse — CC BY / CC0</footer>
   </div>
   <script src="app.js"></script>
 </body>

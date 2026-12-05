@@ -16,41 +16,49 @@ var CATALOG = [
     id: 1, categoryId: 1, category: "Hot Drinks",
     name: "Single Espresso", price: 4,
     desc: "Freshly brewed single-shot espresso", icon: "espresso",
+    photo: "images/espresso.webp",
   },
   {
     id: 2, categoryId: 1, category: "Hot Drinks",
     name: "Cappuccino", price: 6,
     desc: "Espresso with steamed milk and soft foam", icon: "cappuccino",
+    photo: "images/cappuccino.webp",
   },
   {
     id: 3, categoryId: 1, category: "Hot Drinks",
     name: "Latte", price: 6,
     desc: "Espresso with warm milk and a thin layer of foam", icon: "latte",
+    photo: "images/latte.webp",
   },
   {
     id: 4, categoryId: 2, category: "Cold Drinks",
     name: "Iced Americano", price: 5,
     desc: "Chilled espresso with ice and water", icon: "americano",
+    photo: "images/americano.webp",
   },
   {
     id: 5, categoryId: 2, category: "Cold Drinks",
     name: "Chocolate Shake", price: 8,
     desc: "Chocolate shake with vanilla ice cream", icon: "shake",
+    photo: "images/shake.webp",
   },
   {
     id: 6, categoryId: 2, category: "Cold Drinks",
     name: "Fresh Orange Juice", price: 6,
     desc: "Freshly squeezed orange juice, no added sugar", icon: "juice",
+    photo: "images/juice.webp",
   },
   {
     id: 7, categoryId: 3, category: "Snacks & Desserts",
     name: "Chocolate Cake", price: 7,
     desc: "A slice of homemade chocolate cake", icon: "cake",
+    photo: "images/cake.webp",
   },
   {
     id: 8, categoryId: 3, category: "Snacks & Desserts",
     name: "Butter Croissant", price: 5,
     desc: "Fresh croissant with butter", icon: "croissant",
+    photo: "images/croissant.webp",
   },
 ];
 
@@ -273,9 +281,13 @@ function renderGrid() {
     var qty = state.cart[p.id] || 0;
     var card = document.createElement("article");
     card.className = "card";
+    card.dataset.card = p.id;
     card.style.setProperty("--i", i);
     card.innerHTML =
-      '<div class="visual">' + ICONS[p.icon] + "</div>" +
+      '<div class="visual"><img src="' + p.photo + '" alt="' + escapeHtml(p.name) +
+      '" loading="' + (i < 2 ? "eager" : "lazy") + '" decoding="async"' +
+      ' onerror="this.parentNode.classList.add(\'photo-failed\')">' +
+      '<span class="icon-fallback" aria-hidden="true">' + ICONS[p.icon] + "</span></div>" +
       "<h3>" + escapeHtml(p.name) + "</h3>" +
       '<p class="desc">' + escapeHtml(p.desc) + "</p>" +
       '<div class="buy"><span class="price">' + money(p.price) + "</span>" +
@@ -323,7 +335,10 @@ function renderCartScreen() {
     var row = document.createElement("div");
     row.className = "line-item";
     row.innerHTML =
-      '<div class="thumb">' + ICONS[p.icon] + "</div>" +
+      '<div class="thumb"><img src="' + p.photo + '" alt="' + escapeHtml(it.name) +
+      '" loading="lazy" decoding="async"' +
+      ' onerror="this.parentNode.classList.add(\'photo-failed\')">' +
+      '<span class="icon-fallback" aria-hidden="true">' + ICONS[p.icon] + "</span></div>" +
       '<div class="info"><div class="name">' + escapeHtml(it.name) + "</div>" +
       '<div class="each">' + money(it.price) + " each</div></div>" +
       stepperHTML(it.product_id, it.qty) +
@@ -398,6 +413,32 @@ function changeQty(productId, delta) {
   renderCartLine();
   if (state.screen === "cart") renderCartScreen();
   updateMainButton();
+  // Motion feedback: the product photo pops, the cart line bumps.
+  var visual = document.querySelector('[data-card="' + productId + '"] .visual');
+  if (visual) { visual.classList.remove("pop"); void visual.offsetWidth; visual.classList.add("pop"); }
+  var line = el("cart-line");
+  if (line && !line.hidden) { line.classList.remove("bump"); void line.offsetWidth; line.classList.add("bump"); }
+}
+
+/* Branded loading reveal: time-of-day greeting + warm photo, never blocks.
+   Dismissed on load or after 1.2s max; reduced-motion users skip it. */
+function dismissReveal() {
+  var r = el("reveal");
+  if (!r || r.dataset.done) return;
+  r.dataset.done = "1";
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    r.hidden = true;
+    return;
+  }
+  r.classList.add("reveal-out");
+  setTimeout(function () { r.hidden = true; }, 650);
+}
+
+function timeOfDayGreeting() {
+  var h = new Date().getHours();
+  if (h < 12) return "Good morning.";
+  if (h < 18) return "Good afternoon.";
+  return "Good evening.";
 }
 
 function readDetails() {
@@ -458,6 +499,12 @@ function escapeHtml(s) {
 function init() {
   if (typeof document === "undefined") return;
   loadCart();
+  // Branded reveal: set the time-of-day greeting, dismiss on load or 1.2s max.
+  var greet = el("reveal-greet");
+  if (greet) greet.textContent = timeOfDayGreeting() + " Coffee's on.";
+  if (document.readyState === "complete") dismissReveal();
+  else window.addEventListener("load", dismissReveal);
+  setTimeout(dismissReveal, 1200);
   if (!tg) el("outside-note").hidden = false;
   else {
     tg.ready();
