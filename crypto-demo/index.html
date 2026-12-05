@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!-- Design: Product (Compact) | Vibe: Night-watch logbook | Layout: single-column command log | Color: Restrained, cool graphite + one amber accent -->
+<!-- Concept: "The Watch." The app is the logbook of the bot guarding the group: the token's pulse on top, the night's watch log below, the guard's levers at hand. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crypto HQ — Group Command Center</title>
+  <meta name="description" content="Crypto HQ: the command center for a crypto Telegram group. Live token pulse, group health, the watch log, admin controls, holders, and raffles.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23e8a33d'/%3E%3Cpath d='M24 10l14 6v8c0 9-6 14-14 16-8-2-14-7-14-16v-8l14-6z' fill='none' stroke='%23101416' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M24 18v8M24 30v.5' stroke='%23101416' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Branded loading reveal: mark + name + one line. Dismissed by app.js
+       (or by the 2s backstop below if JS fails). -->
+  <div id="reveal" aria-hidden="true">
+    <div class="reveal-inner">
+      <div class="reveal-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6l16 7v9c0 10-7 16-16 18-9-2-16-8-16-18v-9l16-7z"/><path d="M24 16v9M24 31v.5"/></svg></div>
+      <div class="reveal-name">Crypto HQ</div>
+      <div class="reveal-greet">The watch log.</div>
+    </div>
+  </div>
+  <script>setTimeout(function(){var r=document.getElementById('reveal');if(r&&!r.dataset.done){r.style.display='none';}},2000);</script>
+
+  <div id="app">
+    <header class="hq-head">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6l16 7v9c0 10-7 16-16 18-9-2-16-8-16-18v-9l16-7z"/><path d="M24 16v9M24 31v.5"/></svg></span>
+        <div class="brand-text">
+          <h1>Crypto HQ</h1>
+          <p id="group-line">Group command center</p>
+        </div>
+      </div>
+      <span class="live-badge" id="live-badge">Live</span>
+    </header>
+
+    <div id="outside-note" class="notice" hidden>
+      You are previewing outside Telegram. Open Crypto HQ from the bot in
+      your group to manage it — the token pulse below still works.
+    </div>
+    <div id="nogroup-note" class="notice" hidden>
+      No group attached — this is the token pulse only. Open Crypto HQ from
+      your group's admin panel to see group health, the watch log, and
+      controls.
+    </div>
+
+    <!-- Token setup (standalone mode only) -->
+    <section class="panel" id="token-setup" hidden>
+      <h2>Which token?</h2>
+      <p class="sub">Paste a contract address and the pulse follows it. Saved on this device.</p>
+      <div class="field">
+        <label for="input-contract">Token contract address</label>
+        <input id="input-contract" type="text" autocomplete="off" spellcheck="false" placeholder="0x… or a Solana mint">
+        <p class="hint" id="contract-hint">Solana mint or 0x address.</p>
+      </div>
+      <div class="field">
+        <label for="input-symbol">Symbol (optional)</label>
+        <input id="input-symbol" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. SOL">
+      </div>
+      <button class="primary-btn" id="set-token" type="button">Follow this token</button>
+    </section>
+
+    <!-- Pulse: live token card -->
+    <section class="pulse" id="pulse" aria-label="Token pulse">
+      <div class="pulse-top">
+        <div>
+          <p class="eyebrow" id="pulse-symbol">Token</p>
+          <p class="price mono" id="pulse-price">—</p>
+          <p class="change" id="pulse-change">—</p>
+        </div>
+        <button class="refresh-btn" id="refresh-price" type="button" aria-label="Refresh price">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+        </button>
+      </div>
+      <svg class="spark" id="spark" viewBox="0 0 320 48" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <p class="spark-note" id="spark-note">24h trend</p>
+      <div class="pulse-meta" id="pulse-meta"></div>
+      <p class="updated" id="pulse-updated">Waiting for price data…</p>
+      <p class="error" id="pulse-error" hidden></p>
+    </section>
+
+    <!-- Group health -->
+    <section class="panel" id="health">
+      <h2>Group health</h2>
+      <p class="sub" id="health-sub">What the bot has done in this group.</p>
+      <div class="stats" id="stats"></div>
+      <p class="empty" id="stats-empty" hidden>No activity recorded yet — the numbers appear once the bot starts working in the group.</p>
+    </section>
+
+    <!-- Watch log -->
+    <section class="panel" id="watchlog">
+      <h2>Watch log</h2>
+      <p class="sub">The bot's recent actions, newest first.</p>
+      <ul class="log" id="log"></ul>
+      <p class="empty" id="log-empty" hidden>Nothing logged yet.</p>
+      <p class="fineprint" id="snapshot-note"></p>
+    </section>
+
+    <!-- Admin controls -->
+    <section class="panel" id="controls">
+      <h2>Controls</h2>
+      <p class="sub" id="controls-sub">Flip a switch, then apply. Changes go to the bot at once.</p>
+      <div id="toggles"></div>
+      <div class="field">
+        <label id="flood-label">Flood limit — messages per minute</label>
+        <div class="segmented" id="flood-seg" role="group" aria-labelledby="flood-label">
+          <button type="button" data-flood="3">3</button>
+          <button type="button" data-flood="5">5</button>
+          <button type="button" data-flood="10">10</button>
+        </div>
+      </div>
+      <div class="lock-row">
+        <div>
+          <strong>Lockdown</strong>
+          <p class="sub">Raid mode — only admins can post.</p>
+        </div>
+        <div class="lock-ctl">
+          <select id="lock-minutes" aria-label="Lockdown length">
+            <option value="30">30 min</option>
+            <option value="60">1 hour</option>
+            <option value="0">Until lifted</option>
+          </select>
+          <button class="danger-btn" id="lock-btn" type="button">Lock down</button>
+        </div>
+      </div>
+      <button class="ghost-btn" id="pulse-now" type="button">Post Market Pulse now</button>
+      <p class="admin-note" id="admin-note" hidden>Controls are for group admins — you are viewing as a member.</p>
+    </section>
+
+    <!-- Holders -->
+    <section class="panel" id="holders">
+      <h2>Verified holders</h2>
+      <p class="sub" id="holders-sub">Members who proved they hold the token.</p>
+      <ul class="holders" id="holders-list"></ul>
+      <p class="empty" id="holders-empty" hidden>No verified holders yet. Members verify with /holder &lt;wallet&gt; in the group.</p>
+    </section>
+
+    <!-- Raffle -->
+    <section class="panel" id="raffle">
+      <h2>Raffle</h2>
+      <p class="sub" id="raffle-status">No raffle is open right now.</p>
+      <ul class="entries" id="raffle-entries"></ul>
+      <div class="field" id="raffle-start-field">
+        <label for="input-raffle">Start a raffle — prize or title</label>
+        <input id="input-raffle" type="text" autocomplete="off" placeholder="e.g. 100 USDT">
+        <p class="hint" id="raffle-hint">Verified members only — they enter with /join.</p>
+      </div>
+      <div class="row-btns">
+        <button class="primary-btn" id="raffle-start" type="button">Start raffle</button>
+        <button class="primary-btn" id="raffle-draw" type="button" hidden>Draw winner</button>
+        <button class="ghost-btn" id="raffle-close" type="button" hidden>Cancel raffle</button>
+      </div>
+    </section>
+
+    <!-- My price alert -->
+    <section class="panel" id="alert">
+      <h2>My price alert</h2>
+      <p class="sub">The bot DMs you when the token crosses this price. One-shot.</p>
+      <div class="field">
+        <label for="input-alert">Alert price (USD)</label>
+        <input id="input-alert" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 0.05">
+        <p class="hint" id="alert-hint">A number above zero.</p>
+      </div>
+      <button class="primary-btn" id="alert-set" type="button">Set alert</button>
+    </section>
+
+    <footer class="credit">
+      Prices: Dexscreener and CoinGecko public APIs. Group numbers come from the bot's own database, snapshot <span id="snapshot-time">—</span> — reopen the app to refresh them.
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
