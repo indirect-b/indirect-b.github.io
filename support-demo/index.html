@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Helpdesk — Support in your pocket</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- Design: Product | Vibe: Front-desk ledger (paper, ink, one teal) |
+     Layout: ledger list + stamped form | Color: Restrained -->
+<div id="reveal" class="reveal" aria-hidden="true">
+  <div class="reveal-stamp">HELPDESK</div>
+  <p class="reveal-line">Opening your case file<span class="reveal-dots">…</span></p>
+</div>
+
+<header class="masthead">
+  <div class="masthead-rule"></div>
+  <p class="masthead-eyebrow">Support desk</p>
+  <h1>Helpdesk</h1>
+  <p class="masthead-sub">Every ticket, every reply, in one place.</p>
+  <p id="snapshot-note" class="snapshot-note" hidden></p>
+  <p id="outside-note" class="outside-note" hidden>Open this from the bot to send tickets and replies.</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Helpdesk sections">
+  <button type="button" id="tab-tickets" class="tab is-active" data-tab="tickets" role="tab" aria-selected="true">My tickets</button>
+  <button type="button" id="tab-new" class="tab" data-tab="new" role="tab" aria-selected="false">New ticket</button>
+  <button type="button" id="tab-queue" class="tab" data-tab="queue" role="tab" aria-selected="false" hidden>Queue</button>
+</nav>
+
+<main>
+  <!-- My tickets -->
+  <section id="screen-tickets" class="screen" aria-label="My tickets">
+    <div id="counts" class="counts" hidden>
+      <span><strong id="count-open">0</strong> open</span>
+      <span class="counts-dot" aria-hidden="true">·</span>
+      <span><strong id="count-closed">0</strong> closed</span>
+    </div>
+    <p id="tickets-empty" class="empty" hidden>No tickets yet. Open one and it will show up here.</p>
+    <ul id="ticket-list" class="ledger" aria-label="Ticket list"></ul>
+  </section>
+
+  <!-- New ticket -->
+  <section id="screen-new" class="screen" hidden aria-label="New ticket">
+    <form id="new-form" novalidate>
+      <fieldset class="step">
+        <legend><span class="step-no">1</span> What is it about?</legend>
+        <div class="chips" id="category-chips" role="group" aria-label="Category">
+          <button type="button" class="chip" data-category="billing">Billing</button>
+          <button type="button" class="chip" data-category="technical">Technical</button>
+          <button type="button" class="chip" data-category="general">General</button>
+        </div>
+        <p class="field-error" id="error-category" hidden>Pick a category.</p>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="step-no">2</span> How urgent is it?</legend>
+        <div class="chips" id="priority-chips" role="group" aria-label="Priority">
+          <button type="button" class="chip" data-priority="low">Low</button>
+          <button type="button" class="chip" data-priority="normal">Normal</button>
+          <button type="button" class="chip chip-urgent" data-priority="urgent">Urgent</button>
+        </div>
+        <p class="field-error" id="error-priority" hidden>Pick a priority.</p>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="step-no">3</span> Describe the problem</legend>
+        <textarea id="input-description" rows="5" maxlength="2000"
+          placeholder="What happened? What were you doing when it went wrong?"
+          aria-label="Problem description"></textarea>
+        <p class="field-meta"><span id="desc-count">0</span> / 2000 characters</p>
+        <p class="field-error" id="error-description" hidden>Describe the problem in a few words first.</p>
+      </fieldset>
+
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <button type="submit" id="submit-ticket" class="btn-primary">Open ticket</button>
+    </form>
+  </section>
+
+  <!-- Admin queue -->
+  <section id="screen-queue" class="screen" hidden aria-label="Ticket queue">
+    <p id="queue-empty" class="empty" hidden>No open tickets. All clear.</p>
+    <ul id="queue-list" class="ledger" aria-label="Open ticket queue"></ul>
+  </section>
+
+  <!-- Ticket detail -->
+  <section id="screen-detail" class="screen" hidden aria-label="Ticket detail">
+    <button type="button" id="detail-back" class="btn-back">← Back to tickets</button>
+    <article class="casefile">
+      <header class="casefile-head">
+        <p class="casefile-no" id="detail-no">#0</p>
+        <p class="casefile-title" id="detail-title">Ticket</p>
+        <p class="casefile-meta" id="detail-meta"></p>
+        <p class="casefile-desc" id="detail-desc"></p>
+        <p class="casefile-summary" id="detail-summary" hidden></p>
+      </header>
+      <ol id="detail-thread" class="thread" aria-label="Reply thread"></ol>
+
+      <div id="rate-box" class="rate-box" hidden>
+        <p class="rate-q">How was the support you received?</p>
+        <div class="rate-row">
+          <button type="button" id="rate-up" class="btn-rate">👍 Helpful</button>
+          <button type="button" id="rate-down" class="btn-rate">👎 Not helpful</button>
+        </div>
+      </div>
+      <p id="rate-done" class="rate-done" hidden></p>
+
+      <div id="reply-box" class="reply-box">
+        <div id="canned-row" class="canned-row" hidden>
+          <label for="canned-select">Canned reply</label>
+          <select id="canned-select">
+            <option value="">Write your own reply…</option>
+          </select>
+        </div>
+        <textarea id="input-reply" rows="3" maxlength="2000"
+          placeholder="Write a reply…" aria-label="Reply"></textarea>
+        <p class="field-error" id="error-reply" hidden>Write a reply first.</p>
+        <div class="reply-actions">
+          <button type="button" id="send-reply" class="btn-primary">Send reply</button>
+          <button type="button" id="open-close" class="btn-ghost" hidden>Close ticket…</button>
+        </div>
+      </div>
+
+      <div id="close-box" class="close-box" hidden>
+        <label for="input-summary">Close summary</label>
+        <textarea id="input-summary" rows="2" maxlength="500"
+          placeholder="Short summary for the customer…" aria-label="Close summary"></textarea>
+        <div class="reply-actions">
+          <button type="button" id="confirm-close" class="btn-primary btn-close">Close ticket</button>
+          <button type="button" id="cancel-close" class="btn-ghost">Keep open</button>
+        </div>
+      </div>
+
+      <p class="form-error" id="detail-error" role="alert" hidden></p>
+      <p id="sent-note" class="sent-note" role="status" hidden></p>
+    </article>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Replies from support appear here as they arrive. Open the app again from the bot to refresh.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
