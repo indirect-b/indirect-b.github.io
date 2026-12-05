@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Demo Cafe — Order in Telegram</title>
+  <meta name="description" content="Demo Cafe: coffee, cold drinks, and dessert. Order inside Telegram and pay by card, USDT, or TON.">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="shop-head">
+      <h1>Demo Cafe</h1>
+      <p>Coffee, cold drinks, and dessert. Order here, pay by card, USDT, or TON.</p>
+    </header>
+
+    <div id="outside-note" class="notice" hidden>
+      You are previewing outside Telegram. Open this shop from the Demo Cafe bot
+      to place a real order.
+    </div>
+
+    <div class="steps" id="steps" hidden>
+      <span class="dot on" data-step="1"></span><span data-step-label="1">Order</span>
+      <span class="sep"></span>
+      <span class="dot" data-step="2"></span><span data-step-label="2">Details</span>
+      <span class="sep"></span>
+      <span class="dot" data-step="3"></span><span data-step-label="3">Done</span>
+    </div>
+
+    <!-- Shop screen -->
+    <main id="screen-shop">
+      <nav class="chips" id="chips" aria-label="Categories"></nav>
+      <div class="grid" id="grid"></div>
+      <div class="cart-line" id="cart-line" hidden>
+        <div>
+          <strong id="cart-line-total"></strong>
+          <div class="muted" id="cart-line-count"></div>
+        </div>
+        <button class="link-btn" id="review-cart" type="button">Review cart</button>
+      </div>
+    </main>
+
+    <!-- Cart screen -->
+    <main id="screen-cart" hidden>
+      <section class="panel">
+        <h2>Your cart</h2>
+        <p class="sub">Change quantities or keep shopping.</p>
+        <div id="cart-items"></div>
+        <div class="total-row"><span>Total</span><strong id="cart-total"></strong></div>
+        <p class="fineprint">Pay after your order is confirmed. You send the receipt in this chat.</p>
+        <button class="primary-btn" id="to-checkout" type="button">Continue to details</button>
+        <button class="ghost-btn" id="back-to-shop" type="button">Keep shopping</button>
+      </section>
+    </main>
+
+    <!-- Checkout screen -->
+    <main id="screen-checkout" hidden>
+      <section class="panel">
+        <h2>Your details</h2>
+        <p class="sub">The café needs these to deliver your order.</p>
+        <div class="field" id="field-name">
+          <label for="input-name">Name</label>
+          <input id="input-name" type="text" autocomplete="name" placeholder="Your name">
+          <p class="hint">Enter your name.</p>
+        </div>
+        <div class="field" id="field-phone">
+          <label for="input-phone">Phone</label>
+          <input id="input-phone" type="tel" autocomplete="tel" placeholder="Your phone number">
+          <p class="hint">Enter a phone number.</p>
+        </div>
+        <div class="field" id="field-address">
+          <label for="input-address">Delivery address</label>
+          <input id="input-address" type="text" autocomplete="street-address" placeholder="Street, building, apartment">
+          <p class="hint">Enter a delivery address.</p>
+        </div>
+
+        <div class="field">
+          <label>Payment method</label>
+          <label class="pay-option on" data-method="usdt">
+            <input type="radio" name="pay" value="usdt" checked>
+            <span><span class="ptitle">USDT (TRC20)</span>
+            <span class="pdesc">Send USDT on the TRC20 network, then send the TxID in chat.</span></span>
+          </label>
+          <label class="pay-option" data-method="ton">
+            <input type="radio" name="pay" value="ton">
+            <span><span class="ptitle">TON</span>
+            <span class="pdesc">Send TON, then send the receipt in chat.</span></span>
+          </label>
+          <label class="pay-option" data-method="card">
+            <input type="radio" name="pay" value="card">
+            <span><span class="ptitle">Card to card</span>
+            <span class="pdesc">Pay by card, then send the receipt photo in chat.</span></span>
+          </label>
+        </div>
+
+        <div class="summary" id="order-summary"></div>
+        <button class="primary-btn" id="place-order" type="button">Place order</button>
+        <button class="ghost-btn" id="back-to-cart" type="button">Back to cart</button>
+      </section>
+    </main>
+
+    <!-- Confirmation screen -->
+    <main id="screen-done" hidden>
+      <section class="panel">
+        <div class="confirm">
+          <div class="mark" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h2>Order sent</h2>
+          <p>The café got your order. Payment details are in your chat — send the receipt there after you pay.</p>
+        </div>
+        <div class="summary" id="done-summary"></div>
+        <pre class="debug" id="debug-json" hidden></pre>
+      </section>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
