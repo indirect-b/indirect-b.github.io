@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- Design: Product (live price board) framed by a Brand masthead |
+     Vibe: printed market bulletin / ticker tape — newsprint, ink, vermilion |
+     Layout: ruled bulletin column, tape strip, momentum ledger |
+     Color: Restrained — paper ground, ink navy, one vermilion accent -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Price Board — The Ticker</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="reveal" aria-hidden="true">
+  <div class="reveal-inner">
+    <div class="reveal-kicker">The Ticker</div>
+    <div class="reveal-title">Price Board</div>
+    <div class="reveal-tape"><span></span></div>
+    <div class="reveal-note">Live prices from public markets</div>
+  </div>
+</div>
+
+<main id="board" hidden>
+  <header class="masthead">
+    <div class="masthead-top">
+      <span class="masthead-name">The Ticker</span>
+      <span class="masthead-edition" id="edition">Live edition</span>
+    </div>
+    <h1>Price Board</h1>
+    <p class="masthead-sub" id="masthead-sub">One token, watched around the clock.</p>
+  </header>
+
+  <div class="tape" aria-hidden="true"><div class="tape-track" id="tape-track"></div></div>
+
+  <section class="token-line" id="token-line">
+    <div>
+      <div class="token-name" id="token-name">—</div>
+      <div class="token-id" id="token-id">—</div>
+    </div>
+    <button type="button" class="btn-ghost" id="refresh-btn">Refresh</button>
+  </section>
+
+  <section class="price-block" aria-live="polite">
+    <div class="price-label">Live price <span class="src" id="price-src"></span></div>
+    <div class="price-row">
+      <span class="price" id="price">—</span>
+      <span class="change" id="change-24h">—</span>
+    </div>
+    <div class="price-meta">
+      <span id="updated">Waiting for market data</span>
+      <span id="last-seen"></span>
+    </div>
+    <div class="price-error" id="price-error" hidden></div>
+    <div class="chart-link" id="chart-link" hidden></div>
+  </section>
+
+  <section class="momentum" id="momentum">
+    <h2>Momentum</h2>
+    <p class="section-note">Percent change by window. Not a price series, just how far the price moved in each window.</p>
+    <div id="momentum-rows"></div>
+    <p class="section-note" id="momentum-note" hidden></p>
+  </section>
+
+  <section class="stats" id="stats">
+    <h2>24-hour ledger</h2>
+    <dl>
+      <div><dt>24h high</dt><dd id="stat-high">—</dd></div>
+      <div><dt>24h low</dt><dd id="stat-low">—</dd></div>
+      <div><dt>24h volume</dt><dd id="stat-volume">—</dd></div>
+      <div><dt>Market cap</dt><dd id="stat-mcap">—</dd></div>
+      <div><dt>Liquidity</dt><dd id="stat-liq">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="standalone" id="standalone" hidden>
+    <h2>Track a token</h2>
+    <p class="section-note">Opened outside the bot, so no token was handed over. Type a CoinGecko ID to load its price.</p>
+    <form id="token-form" novalidate>
+      <label for="token-input">CoinGecko ID</label>
+      <input id="token-input" type="text" inputmode="lowercase" autocomplete="off"
+             placeholder="e.g. bitcoin" spellcheck="false">
+      <p class="field-error" id="token-error" hidden></p>
+      <button type="submit" class="btn-primary">Load token</button>
+    </form>
+  </section>
+
+  <section class="alerts" id="alerts">
+    <h2>Price alert</h2>
+    <p class="section-note">Set a price and a direction. The bot registers it and confirms it in the chat.</p>
+    <p class="current-alert" id="current-alert" hidden></p>
+    <form id="alert-form" novalidate>
+      <label for="alert-price">Alert price (USD)</label>
+      <input id="alert-price" type="number" inputmode="decimal" min="0" step="any"
+             placeholder="e.g. 100000" autocomplete="off">
+      <fieldset class="direction">
+        <legend>Alert fires when the price goes</legend>
+        <label><input type="radio" name="direction" value="above" checked> Above</label>
+        <label><input type="radio" name="direction" value="below"> Below</label>
+      </fieldset>
+      <p class="field-error" id="alert-error" hidden></p>
+      <button type="submit" class="btn-primary">Set alert</button>
+    </form>
+  </section>
+
+  <section class="change-token" id="change-token" hidden>
+    <h2>Change tracked token</h2>
+    <p class="section-note">Admin only. The bot checks the ID against CoinGecko before it switches, exactly like /settoken.</p>
+    <form id="change-form" novalidate>
+      <label for="change-input">New CoinGecko ID</label>
+      <input id="change-input" type="text" inputmode="lowercase" autocomplete="off"
+             placeholder="e.g. ethereum" spellcheck="false">
+      <p class="field-error" id="change-error" hidden></p>
+      <button type="submit" class="btn-primary">Request token change</button>
+    </form>
+  </section>
+
+  <footer>
+    <p>Prices come live from the Dexscreener and CoinGecko public APIs. No price is ever invented here: when an API does not answer, the board says so.</p>
+    <p class="footer-note" id="footer-note"></p>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
