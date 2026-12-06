@@ -505,6 +505,21 @@ textarea.invalid { border-color: var(--urgent); }
   font-size: 14px;
 }
 
+/* Deep-link fallback (menu / inline launch: sendData cannot deliver).
+ * Always visible when shown — the link is the only way to continue. */
+.deeplink-note {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  background: var(--tg-theme-secondary-bg-color, var(--accent-soft));
+  border: 1px solid var(--tg-theme-button-color, var(--accent));
+  border-radius: 8px;
+  font-size: 14px;
+}
+.deeplink-note a {
+  color: var(--tg-theme-link-color, var(--accent));
+  font-weight: 700;
+}
+
 /* ---------- Footer ---------- */
 .foot { max-width: 640px; margin: 0 auto; padding: 8px 20px 32px; }
 .foot p { margin: 0; font-size: 12px; color: var(--tg-theme-hint-color, var(--muted)); }

@@ -10,6 +10,16 @@
  *
  * Pure logic is exported for Node tests (tests/test_webapp.js); the DOM
  * code only runs when `document` exists.
+ *
+ * sendData only works when the app was launched from a reply-keyboard
+ * button. From the menu button (or an inline button) the app gets no
+ * usable sendData path: initData carries a query_id there, or the
+ * client has no sendData at all — and a ticket "sent" that way never
+ * reaches the bot (live bug, 6 Dec 2026). The app detects that launch
+ * and never claims success: every submit action shows a visible deep
+ * link (t.me/<bot>?start=<payload>) that continues the same action
+ * in chat instead. The bot parses the link in handlers._start_deeplink
+ * (see webapp_support.parse_start_payload).
  */
 
 "use strict";
@@ -204,6 +214,77 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+/* ---------- sendData availability ---------- */
+
+// Telegram delivers sendData ONLY for apps launched from a
+// reply-keyboard button. Inline-keyboard and menu-button launches
+// carry a query_id in initData instead — there the app must not
+// pretend to send. initData is empty for keyboard launches, so the
+// presence of a query_id is the launch-mode signal.
+function sendDataAvailable(initDataUnsafe) {
+  return !(initDataUnsafe && initDataUnsafe.query_id);
+}
+
+function canSendData() {
+  // Two ways sendData can be missing: the launch carries a query_id
+  // (inline / menu), or the client simply has no sendData function
+  // at all (menu launches on some clients carry no query_id AND no
+  // sendData — live, 6 Dec 2026: a ticket "sent" that way never
+  // reached the bot). Both must fall back to the deep link.
+  return !!tg && typeof tg.sendData === "function" &&
+    sendDataAvailable(tg.initDataUnsafe);
+}
+
+// Deep-link start params allow only [A-Za-z0-9_-] and at most 64
+// characters, so the link carries ids and short keys only — free
+// text (description, reply, summary) is collected in chat after
+// the tap. The bot parses these in webapp_support.parse_start_payload.
+function buildDeepLink(botUsername, startParam) {
+  if (!botUsername || !startParam) return null;
+  return "https://t.me/" + botUsername + "?start=" + startParam;
+}
+
+var CANNED_KEY_RE = /^[A-Za-z0-9_-]{1,50}$/;
+
+function deepLinkForPayload(payload, botUsername) {
+  if (!payload || !botUsername) return null;
+  var param = null;
+  var label = null;
+  if (payload.action === "new_ticket") {
+    if (!isValidCategory(payload.category) || !isValidPriority(payload.priority)) {
+      return null;
+    }
+    param = "ticket_" + payload.category + "_" + payload.priority;
+    label = "Open your " + categoryLabel(payload.category) + " · " +
+      priorityLabel(payload.priority) + " ticket in chat →";
+  } else if (payload.action === "reply") {
+    param = "reply_" + payload.ticket_id;
+    label = "Send your reply in chat →";
+  } else if (payload.action === "reply_canned") {
+    // A canned key with characters outside the start-param alphabet
+    // cannot ride in the link — fall back to the plain reply link
+    // and let the bot ask for the text.
+    if (typeof payload.canned_key === "string" && CANNED_KEY_RE.test(payload.canned_key)) {
+      param = "canned_" + payload.ticket_id + "_" + payload.canned_key;
+      label = "Send the '" + payload.canned_key + "' reply in chat →";
+    } else {
+      param = "reply_" + payload.ticket_id;
+      label = "Send your reply in chat →";
+    }
+  } else if (payload.action === "close") {
+    param = "close_" + payload.ticket_id;
+    label = "Close ticket #" + payload.ticket_id + " in chat →";
+  } else if (payload.action === "rate") {
+    param = "rate_" + payload.ticket_id + "_" + (payload.rating === 1 ? "up" : "down");
+    label = "Rate ticket #" + payload.ticket_id + " in chat →";
+  } else {
+    return null;
+  }
+  var url = buildDeepLink(botUsername, param);
+  if (!url) return null;
+  return { url: url, label: label };
+}
+
 /* ---------- Telegram bridge (safe outside Telegram) ---------- */
 
 var tg = null;
@@ -230,6 +311,9 @@ var state = {
   detailTicket: null,
   detailFromQueue: false,
   form: { category: null, priority: null },
+  // Fallback when the app opens with no snapshot (menu button): this
+  // demo bot's own public username, used for the deep links.
+  botUsername: "indirect_support_demo_bot",
 };
 
 function el(id) { return document.getElementById(id); }
@@ -255,9 +339,68 @@ function findTicket(id, fromQueue) {
 
 /* ---------- Sending ---------- */
 
+// The deep-link fallback, shown instead of a success note whenever
+// sendData cannot deliver (menu / inline launch). `which` is "form"
+// (new-ticket screen) or "detail" (ticket detail screen).
+function showFallback(which, link) {
+  var box = el(which === "form" ? "form-deeplink" : "detail-deeplink");
+  var anchor = el(which === "form" ? "form-deeplink-anchor" : "detail-deeplink-anchor");
+  var text = el(which === "form" ? "form-deeplink-text" : "detail-deeplink-text");
+  if (!box || !anchor || !text) return;
+  text.textContent = "This view can't send to the bot — tap the link to continue in chat:";
+  anchor.href = link.url;
+  anchor.textContent = link.label;
+  box.hidden = false;
+}
+
+function hideFallbacks() {
+  ["form-deeplink", "detail-deeplink"].forEach(function (id) {
+    var box = el(id);
+    if (box) box.hidden = true;
+  });
+}
+
+// Live deep link for the new-ticket form: rendered whenever the
+// category and priority are picked and sendData cannot deliver, so
+// the user sees a tappable way to open the ticket before submitting.
+function renderNewTicketLink() {
+  var box = el("form-deeplink");
+  if (!box) return;
+  if (canSendData() || !state.form.category || !state.form.priority) {
+    box.hidden = true;
+    return;
+  }
+  var link = deepLinkForPayload(
+    {
+      action: "new_ticket",
+      category: state.form.category,
+      priority: state.form.priority,
+    },
+    state.botUsername
+  );
+  if (!link) {
+    box.hidden = true;
+    return;
+  }
+  showFallback("form", link);
+}
+
 function sendPayload(payload, doneNote) {
   if (!tg) {
     showError("Open this from the bot to send it.");
+    return false;
+  }
+  if (!canSendData()) {
+    // Menu / inline launch: sendData cannot deliver this action.
+    // Never claim it was sent — show the deep link that continues
+    // the same action in chat, and stay open.
+    var link = deepLinkForPayload(payload, state.botUsername);
+    if (link) {
+      showFallback(state.screen === "detail" ? "detail" : "form", link);
+    } else {
+      showError("This view can't send to the bot — open the bot chat and continue there.");
+    }
+    haptic("error");
     return false;
   }
   try {
@@ -451,6 +594,7 @@ function renderDetail() {
 
 function showScreen(name) {
   state.screen = name;
+  hideFallbacks();
   ["tickets", "new", "queue", "detail"].forEach(function (n) {
     el("screen-" + n).hidden = n !== name;
   });
@@ -478,6 +622,14 @@ function updateMainButton() {
   if (!tg) return;
   var btn = tg.MainButton;
   if (state.screen === "new") {
+    if (!canSendData()) {
+      // Menu / inline launch: the MainButton's sendData would throw.
+      // Don't show a button that silently does nothing — the live
+      // deep link in the form is the way to open the ticket.
+      btn.hide();
+      renderNewTicketLink();
+      return;
+    }
     btn.setText("Open ticket");
     btn.show();
   } else {
@@ -582,6 +734,7 @@ function dismissReveal() {
 function init() {
   state.snapshot = snapshotFromURL(window.location.search);
   if (state.snapshot) {
+    if (state.snapshot.bot_username) state.botUsername = state.snapshot.bot_username;
     el("tab-queue").hidden = !state.snapshot.is_admin;
     var note = el("snapshot-note");
     var d = new Date(state.snapshot.ts * 1000);
@@ -612,6 +765,7 @@ function init() {
       c.classList.toggle("is-selected", c === btn);
     });
     el("error-category").hidden = true;
+    renderNewTicketLink();
     haptic("select");
   });
   el("priority-chips").addEventListener("click", function (e) {
@@ -622,6 +776,7 @@ function init() {
       c.classList.toggle("is-selected", c === btn);
     });
     el("error-priority").hidden = true;
+    renderNewTicketLink();
     haptic("select");
   });
   el("input-description").addEventListener("input", function () {
@@ -689,5 +844,8 @@ if (typeof module !== "undefined" && module.exports) {
     buildClosePayload: buildClosePayload,
     buildRatePayload: buildRatePayload,
     escapeHtml: escapeHtml,
+    sendDataAvailable: sendDataAvailable,
+    buildDeepLink: buildDeepLink,
+    deepLinkForPayload: deepLinkForPayload,
   };
 }
