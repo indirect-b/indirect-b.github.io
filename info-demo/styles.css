@@ -355,6 +355,18 @@ button { font: inherit; color: inherit; }
 }
 .field input::placeholder { color: var(--ticket-muted); }
 .ticket-hint { margin: 0 0 14px; font-size: 13px; color: var(--ticket-muted); }
+/* Deep-link fallback (menu / inline launch: sendData cannot deliver).
+ * Always visible when shown — the link is the only way to continue. */
+.ticket-deeplink {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: var(--ticket-paper);
+  border: 1px solid var(--ticket-red);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ticket-ink);
+}
+.ticket-deeplink a { color: var(--ticket-red); font-weight: 800; }
 .send-btn {
   width: 100%;
   padding: 15px;

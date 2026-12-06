@@ -64,10 +64,15 @@
           <input type="text" id="field-name" maxlength="60" autocomplete="name" placeholder="So we know who to ask for">
         </label>
         <label class="field">
+          <span class="field-label">Your phone number <span class="optional">(for the callback)</span></span>
+          <input type="tel" id="field-phone" maxlength="20" autocomplete="tel" placeholder="e.g. +1 555 123 4567">
+        </label>
+        <label class="field">
           <span class="field-label">Anything to add? <span class="optional">(optional)</span></span>
           <input type="text" id="field-note" maxlength="200" placeholder="e.g. Saturday morning, if possible">
         </label>
         <p class="ticket-hint" id="ticket-hint">We call back during opening hours. No need to wait by the phone.</p>
+        <p class="ticket-deeplink" id="ticket-deeplink" hidden><span>This view can't send to the bot — tap the link to request the callback in chat:</span> <a id="ticket-deeplink-anchor" href="#" target="_blank" rel="noopener"></a></p>
         <button type="button" class="send-btn" id="send-btn">Request callback</button>
       </div>
     </div>
