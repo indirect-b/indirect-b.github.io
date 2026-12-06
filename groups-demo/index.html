@@ -46,6 +46,11 @@
       admin to manage your groups.
     </div>
     <p id="send-status" class="notice" hidden></p>
+    <div id="send-note" class="notice" hidden>
+      This view can't send to the bot — tap the link to open the bot,
+      then open Control Room from its message and apply the change again.
+      <a id="send-deeplink" href="#" target="_blank" rel="noopener">Open the bot to apply →</a>
+    </div>
 
     <nav class="tabs" role="tablist" aria-label="Control Room sections">
       <button type="button" role="tab" data-tab="groups" aria-selected="true" id="tabbtn-groups">Groups</button>
@@ -66,7 +71,7 @@
       <section class="tab-panel" id="tab-broadcast" role="tabpanel" aria-labelledby="tabbtn-broadcast" hidden>
         <div class="panel-block">
           <h2>Broadcast</h2>
-          <p class="sub">One message, every group you pick. It goes out the moment you apply.</p>
+          <p class="sub">One message, every group you pick. Queue it here, then apply from the bot's message.</p>
           <div class="field">
             <label for="bc-text">Message</label>
             <textarea id="bc-text" rows="4" maxlength="4000" placeholder="Write the announcement for your groups…"></textarea>
@@ -77,7 +82,7 @@
             <div class="chips" id="bc-targets" role="group" aria-labelledby="bc-targets-label"></div>
           </div>
           <button class="primary-btn announce-btn" id="bc-send-now" type="button">Queue broadcast — send now</button>
-          <p class="hint" id="bc-note">Queued broadcasts go to the bot when you apply.</p>
+          <p class="hint" id="bc-note">Queued broadcasts go to the bot when you apply from the bot's message.</p>
         </div>
 
         <div class="panel-block">

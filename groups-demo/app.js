@@ -284,6 +284,57 @@ function haptic(kind) {
   } catch (e) { /* haptics are best-effort */ }
 }
 
+/* ---------- sendData availability (menu vs inline launch) ---------- */
+
+// Telegram delivers sendData ONLY for apps launched from the bot's
+// INLINE button. A menu-button launch gets no usable sendData path:
+// initData carries a query_id, or the client has no sendData at all
+// — either way the send silently never reaches the bot (live,
+// 6 Dec 2026). Detect it and fall back to a visible deep link
+// instead of a MainButton that silently does nothing.
+function sendDataAvailable(initDataUnsafe) {
+  return !(initDataUnsafe && initDataUnsafe.query_id);
+}
+
+function canSendData() {
+  return !!tg && typeof tg.sendData === "function" &&
+    sendDataAvailable(tg.initDataUnsafe);
+}
+
+// The menu-launch fallback: a link back to the bot that re-opens the
+// Control Room from the bot's own message, where sendData works.
+// The whole pending payload cannot ride a deep link (start params
+// allow only [A-Za-z0-9_-], max 64 chars, and one payload can hold a
+// 4000-char broadcast), so the link re-opens the app instead of
+// pretending to carry the changes.
+function buildControlRoomDeepLink(botUsername) {
+  if (!botUsername) return null;
+  return "https://t.me/" + botUsername + "?start=controlroom";
+}
+
+// The fallback notice, kept visible whenever sendData cannot deliver
+// the queued changes (menu launch, or no sendData at all).
+function showSendNote(show) {
+  var note = el("send-note");
+  if (!note) return;
+  if (!show) { note.hidden = true; return; }
+  var link = el("send-deeplink");
+  var url = buildControlRoomDeepLink(state.botUsername);
+  if (url && link) {
+    link.href = url;
+    link.textContent = "Open the bot to apply →";
+  }
+  note.hidden = false;
+}
+
+// Appended to "queued" hints when this view cannot send: the change
+// is queued locally only, and the note at the top is where to finish it.
+function menuSuffix() {
+  return canSendData()
+    ? ""
+    : " This view can't send to the bot — use the link at the top.";
+}
+
 /* ---------- State ---------- */
 
 function freshPending() {
@@ -310,6 +361,8 @@ var state = {
   pending: freshPending(),
   broadcastTargets: "all", // "all" | [chat_id, ...]
   expanded: {}, // chat_id -> bool
+  botUsername: "indirect_groups_demo_bot",
+  welcomeNotes: {}, // chat_id -> last queue-note text (survives re-render)
 };
 
 function isAdmin() {
@@ -452,6 +505,7 @@ function groupRowHTML(g, maxMembers) {
     Object.prototype.hasOwnProperty.call(state.pending.floodLimits, g.chat_id) ||
     Object.prototype.hasOwnProperty.call(state.pending.welcomeTexts, g.chat_id);
   var open = !!state.expanded[g.chat_id];
+  var welcomeNote = state.welcomeNotes[g.chat_id] || "";
   return '<article class="group-row' + (dirty ? " dirty" : "") + '" data-chat="' + g.chat_id + '">' +
     '<button type="button" class="group-head" aria-expanded="' + open + '">' +
       '<span class="group-top">' +
@@ -482,7 +536,8 @@ function groupRowHTML(g, maxMembers) {
         '<p class="hint">{name} is the new member, {group} is the group name. Empty means the default welcome.</p>' +
       "</div>" +
       '<button type="button" class="ghost-btn queue-welcome">Queue welcome text</button>' +
-      '<p class="hint queue-note" hidden></p>' +
+      '<p class="hint queue-note"' + (welcomeNote ? "" : " hidden") + ">" +
+        escapeHtml(welcomeNote) + "</p>" +
     "</div>" +
   "</article>";
 }
@@ -581,14 +636,15 @@ function renderGroups() {
       var base = baseSettings(g.chat_id).welcome_text || "";
       if (text === base) {
         delete state.pending.welcomeTexts[g.chat_id];
-        note.textContent = "Matches the current text — nothing queued.";
+        // Kept in state, not on the DOM node: renderGroups rebuilds
+        // the row right after this, which used to wipe the note.
+        state.welcomeNotes[g.chat_id] = "Matches the current text — nothing queued.";
       } else {
         state.pending.welcomeTexts[g.chat_id] = text;
-        note.textContent = text
-          ? "Welcome text queued — apply below."
-          : "Reset to the default welcome queued — apply below.";
+        state.welcomeNotes[g.chat_id] = text
+          ? "Welcome text queued — apply below." + menuSuffix()
+          : "Reset to the default welcome queued — apply below." + menuSuffix();
       }
-      note.hidden = false;
       haptic("select");
       renderGroups();
       updateMainButton();
@@ -659,6 +715,9 @@ function renderBroadcast() {
   el("sched-queue").disabled = !admin || !hasGroups;
   if (!hasGroups && state.snapshot) {
     el("bc-note").textContent = "No groups yet — add the bot to a group as an admin first.";
+  } else if (!canSendData()) {
+    el("bc-note").textContent = "This view can't send to the bot — queue here, " +
+      "then use the link at the top to open the bot and apply.";
   } else {
     el("bc-note").textContent = "Queued broadcasts go to the bot when you apply.";
   }
@@ -745,8 +804,8 @@ function renderSafety() {
   var lockState = el("lockdown-state");
   if (queuedLock) {
     lockState.textContent = queuedLock.on
-      ? "Lockdown queued — apply below to lock every group."
-      : "Unlock queued — apply below to open every group.";
+      ? "Lockdown queued — apply below to lock every group." + menuSuffix()
+      : "Unlock queued — apply below to open every group." + menuSuffix();
   } else if (locked > 0) {
     lockState.textContent = locked + (locked === 1 ? " group is" : " groups are") +
       " locked right now. Only admins can post there.";
@@ -949,7 +1008,16 @@ function updateMainButton() {
   var n = countPending(state.pending);
   if (!tg) return;
   var btn = tg.MainButton;
-  if (!n || state.sending) { btn.hide(); return; }
+  if (!n || state.sending) { btn.hide(); showSendNote(false); return; }
+  if (!canSendData()) {
+    // Menu launch: the MainButton's sendData would never arrive.
+    // Don't show a button that silently does nothing — the notice
+    // tells the user where to apply the change instead.
+    btn.hide();
+    showSendNote(true);
+    return;
+  }
+  showSendNote(false);
   btn.setText("Apply " + n + (n === 1 ? " change" : " changes"));
   btn.show();
 }
@@ -962,6 +1030,13 @@ function applyChanges() {
   if (!tg) {
     showSendStatus("Open Control Room from the bot to apply changes — " +
       "nothing was sent from this preview.");
+    return;
+  }
+  if (!canSendData()) {
+    // Menu launch: sendData would never reach the bot. Never
+    // pretend the send worked — stay open and point at the note.
+    showSendNote(true);
+    haptic("error");
     return;
   }
   state.sending = true;
@@ -1004,6 +1079,7 @@ function init() {
     snap = snapshotFromURL(window.location.search || "");
   }
   state.snapshot = snap;
+  if (snap && snap.bot_username) state.botUsername = snap.bot_username;
 
   if (document.readyState === "complete") dismissReveal();
   else window.addEventListener("load", dismissReveal);
@@ -1063,7 +1139,7 @@ function init() {
       targets: state.broadcastTargets === "all"
         ? "all" : state.broadcastTargets.slice(),
     };
-    note.textContent = "Broadcast queued — apply below to send it.";
+    note.textContent = "Broadcast queued — apply below to send it." + menuSuffix();
     haptic("select");
     renderBroadcast();
     updateMainButton();
@@ -1099,7 +1175,7 @@ function init() {
       return;
     }
     state.pending.schedules.push({ send_at: sendAt, text: text });
-    hint.textContent = "Scheduled broadcast queued — apply below.";
+    hint.textContent = "Scheduled broadcast queued — apply below." + menuSuffix();
     el("sched-when").value = "";
     el("sched-text").value = "";
     haptic("select");
@@ -1153,7 +1229,7 @@ function init() {
       return;
     }
     state.pending.globalban.push({ user_id: userId, reason: reason });
-    hint.textContent = "Global ban queued — apply below.";
+    hint.textContent = "Global ban queued — apply below." + menuSuffix();
     el("ban-user").value = "";
     el("ban-reason").value = "";
     haptic("select");
@@ -1183,7 +1259,7 @@ function init() {
     var rmIdx = state.pending.watchwordRemove.indexOf(word);
     if (rmIdx !== -1) state.pending.watchwordRemove.splice(rmIdx, 1);
     else state.pending.watchwordAdd.push(word);
-    hint.textContent = "Watchword queued — apply below.";
+    hint.textContent = "Watchword queued — apply below." + menuSuffix();
     el("word-input").value = "";
     haptic("select");
     renderSafety();
@@ -1230,5 +1306,8 @@ if (typeof module !== "undefined" && module.exports) {
     flagRows: flagRows,
     buildPayload: buildPayload,
     countPending: countPending,
+    sendDataAvailable: sendDataAvailable,
+    canSendData: canSendData,
+    buildControlRoomDeepLink: buildControlRoomDeepLink,
   };
 }

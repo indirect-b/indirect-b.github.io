@@ -222,6 +222,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   line-height: 1.45;
 }
 
+/* The menu-launch fallback deep link must be unmissable. */
+.notice a {
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 /* ---------- Tabs ---------- */
 
 .tabs {
