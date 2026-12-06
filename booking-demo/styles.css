@@ -72,6 +72,7 @@ button:focus-visible, input:focus-visible {
   transition: opacity 0.45s var(--ease);
 }
 #reveal.done { opacity: 0; pointer-events: none; }
+#reveal[hidden] { display: none !important; }
 .reveal-inner { text-align: center; padding: 0 24px; }
 .reveal-mark {
   font-family: var(--serif);

@@ -255,11 +255,19 @@ if (typeof document !== "undefined") {
     function dismissReveal() {
       if (!reveal) return;
       reveal.classList.add("done");
-      setTimeout(function () { reveal.hidden = true; }, 450);
+      setTimeout(function () {
+        reveal.hidden = true;
+        reveal.style.display = "none";
+        reveal.style.pointerEvents = "none";
+      }, 450);
     }
 
     if (!snapshot) {
-      if (reveal) reveal.hidden = true;
+      if (reveal) {
+        reveal.hidden = true;
+        reveal.style.display = "none";
+        reveal.style.pointerEvents = "none";
+      }
       if (noSnapshotEl) noSnapshotEl.hidden = false;
       return;
     }
