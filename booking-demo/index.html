@@ -63,6 +63,7 @@
       <p class="entry-line entry-price"><span id="entry-price"></span></p>
     </div>
     <button id="confirm-btn" class="confirm" type="button" disabled>Choose a service, day and time</button>
+    <p id="menu-link-wrap" class="notice" hidden>This view can't send to the bot — tap the link to finish it in chat: <a id="menu-deeplink" href="#" target="_blank" rel="noopener"></a></p>
     <p id="send-note" class="hint" hidden>This preview runs outside Telegram. Open it from the bot to send the booking.</p>
   </section>
 
@@ -70,6 +71,7 @@
     <h2 class="section-title">My bookings</h2>
     <ul id="booking-list" class="ledger bookings"></ul>
     <p id="mine-empty" class="empty" hidden>No appointments yet. The first line of the book is yours to write.</p>
+    <p id="mine-link-wrap" class="notice" hidden>This view can't send to the bot — tap the link to finish it in chat: <a id="mine-deeplink" href="#" target="_blank" rel="noopener"></a></p>
     <p class="hint">Cancelling frees the time again. Rescheduling moves the booking to another open time; the old time frees up too.</p>
   </section>
 

@@ -169,6 +169,47 @@ function decodeSnapshot(encoded) {
   }
 }
 
+/* ---------- sendData availability (menu vs inline launch) ---------- */
+
+// Telegram delivers sendData ONLY for apps launched from the bot's
+// INLINE button. A menu-button launch gets no usable sendData path:
+// initData carries a query_id, or the client has no sendData at all
+// — either way the send silently never reaches the bot (live,
+// 6 Dec 2026). Detect it and fall back to a visible deep link
+// instead of a confirm button that silently does nothing.
+function sendDataAvailable(initDataUnsafe) {
+  return !(initDataUnsafe && initDataUnsafe.query_id);
+}
+
+function canSendData(tgObj) {
+  return !!tgObj && typeof tgObj.sendData === "function" &&
+    sendDataAvailable(tgObj.initDataUnsafe);
+}
+
+/* Deep-link start params allow only [A-Za-z0-9_-] and are at most 64
+ * characters, so times use "-" instead of ":". The booking name is
+ * not carried — the bot fills it from the Telegram user. */
+function encodeStart(start) {
+  return String(start).replace(":", "-");
+}
+
+function buildBookDeepLink(botUsername, serviceId, date, start) {
+  if (!botUsername || serviceId == null || !date || !start) return null;
+  return "https://t.me/" + botUsername + "?start=book_" +
+    serviceId + "_" + date + "_" + encodeStart(start);
+}
+
+function buildCancelDeepLink(botUsername, bookingId) {
+  if (!botUsername || bookingId == null) return null;
+  return "https://t.me/" + botUsername + "?start=cancel_" + bookingId;
+}
+
+function buildRescheduleDeepLink(botUsername, bookingId, date, start) {
+  if (!botUsername || bookingId == null || !date || !start) return null;
+  return "https://t.me/" + botUsername + "?start=resched_" +
+    bookingId + "_" + date + "_" + encodeStart(start);
+}
+
 /* ---------- Exports for Node tests ---------- */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
@@ -188,6 +229,11 @@ if (typeof module !== "undefined" && module.exports) {
     buildCancelPayload: buildCancelPayload,
     buildReschedulePayload: buildReschedulePayload,
     decodeSnapshot: decodeSnapshot,
+    sendDataAvailable: sendDataAvailable,
+    canSendData: canSendData,
+    buildBookDeepLink: buildBookDeepLink,
+    buildCancelDeepLink: buildCancelDeepLink,
+    buildRescheduleDeepLink: buildRescheduleDeepLink,
   };
 }
 
@@ -217,6 +263,10 @@ if (typeof document !== "undefined") {
       if (noSnapshotEl) noSnapshotEl.hidden = false;
       return;
     }
+
+    // Bot handle for the menu-launch fallback deep links (public
+    // identity, from the snapshot; the known handle if absent).
+    var botUsername = snapshot.bot_username || "indirect_booking_demo_bot";
 
     /* --- Telegram theme --- */
     if (tg) {
@@ -259,6 +309,10 @@ if (typeof document !== "undefined") {
     var bookingList = document.getElementById("booking-list");
     var mineEmpty = document.getElementById("mine-empty");
     var mineCount = document.getElementById("mine-count");
+    var menuLinkWrap = document.getElementById("menu-link-wrap");
+    var menuDeeplink = document.getElementById("menu-deeplink");
+    var mineLinkWrap = document.getElementById("mine-link-wrap");
+    var mineDeeplink = document.getElementById("mine-deeplink");
 
     var tgName = "";
     if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
@@ -375,6 +429,45 @@ if (typeof document !== "undefined") {
       });
     }
 
+    /* --- Menu-launch fallback: visible deep links --- */
+
+    // The book/reschedule deep link, kept visible whenever sendData
+    // cannot deliver the action (menu launch, or no sendData at
+    // all). Rendered from the current selection on every render —
+    // NOT only behind a click handler — so the user always sees a
+    // tappable way to finish the booking.
+    function renderMenuLink() {
+      if (!menuLinkWrap || !menuDeeplink) return;
+      if (canSendData(tg)) { menuLinkWrap.hidden = true; return; }
+      var url = null;
+      var label = "";
+      if (state.mode === "reschedule") {
+        if (!state.rescheduleId || !state.slot) { menuLinkWrap.hidden = true; return; }
+        url = buildRescheduleDeepLink(botUsername, state.rescheduleId, state.day, state.slot);
+        label = "Move it to " + formatDay(state.day) + ", " + state.slot + " in chat →";
+      } else {
+        if (!state.serviceId || !state.slot) { menuLinkWrap.hidden = true; return; }
+        var service = serviceById(state.serviceId);
+        url = buildBookDeepLink(botUsername, state.serviceId, state.day, state.slot);
+        label = "Book " + (service ? service.name : "") + " · " +
+          formatDay(state.day) + ", " + state.slot + " in chat →";
+      }
+      if (!url) { menuLinkWrap.hidden = true; return; }
+      menuDeeplink.href = url;
+      menuDeeplink.textContent = label;
+      menuLinkWrap.hidden = false;
+    }
+
+    function renderCancelLink(bookingId) {
+      if (!mineLinkWrap || !mineDeeplink) return;
+      var url = buildCancelDeepLink(botUsername, bookingId);
+      if (!url) { mineLinkWrap.hidden = true; return; }
+      mineDeeplink.href = url;
+      mineDeeplink.textContent =
+        "Cancel BK-" + String(bookingId).padStart(4, "0") + " in chat →";
+      mineLinkWrap.hidden = false;
+    }
+
     /* --- Entry + confirm --- */
     function selectionComplete() {
       if (state.mode === "reschedule") return !!state.rescheduleId && !!state.slot;
@@ -427,26 +520,38 @@ if (typeof document !== "undefined") {
           : "Choose a service, day and time";
       }
       if (tg && tg.MainButton) {
-        if (complete && (state.mode === "reschedule" || !nameErr)) {
+        // Menu launch: the MainButton's sendData would never arrive.
+        // Hide it — the deep link above is the way to finish.
+        if (complete && (state.mode === "reschedule" || !nameErr) && canSendData(tg)) {
           tg.MainButton.setText(confirmBtn.textContent);
           tg.MainButton.show();
         } else {
           tg.MainButton.hide();
         }
       }
+      renderMenuLink();
       if (sendNote) sendNote.hidden = !!tg;
     }
 
     function sendCurrent() {
       var payload = currentPayload();
       if (!payload) return;
-      if (tg) {
-        if (sendPayload(payload)) {
-          if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
-        }
-      } else {
+      if (!tg) {
         sendNote.hidden = false;
         sendNote.textContent = "This preview runs outside Telegram, so nothing was sent. Open it from the bot to book.";
+        return;
+      }
+      if (!canSendData(tg)) {
+        // Menu launch: sendData would never reach the bot. Never
+        // claim the booking was sent — show the deep link instead.
+        renderMenuLink();
+        sendNote.hidden = false;
+        sendNote.textContent = "This view can't send to the bot — tap the link above to finish it in chat.";
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("error");
+        return;
+      }
+      if (sendPayload(payload)) {
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
       }
     }
 
@@ -456,10 +561,23 @@ if (typeof document !== "undefined") {
     var sent = false;
     function sendPayload(payload) {
       if (sent) return false;
+      if (tg && !canSendData(tg)) return false;
       sent = true;
       confirmBtn.disabled = true;
       if (tg && tg.MainButton) tg.MainButton.hide();
-      tg.sendData(JSON.stringify(payload));
+      try {
+        tg.sendData(JSON.stringify(payload));
+      } catch (e) {
+        // sendData failed (client restriction, closed app, ...):
+        // stay open, say so honestly, allow retry.
+        sent = false;
+        confirmBtn.disabled = false;
+        renderEntry();
+        sendNote.hidden = false;
+        sendNote.textContent = "Could not send — check your connection and try again. Nothing was booked.";
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("error");
+        return false;
+      }
       return true;
     }
 
@@ -508,11 +626,18 @@ if (typeof document !== "undefined") {
         cancelBtn.textContent = "Cancel";
         cancelBtn.addEventListener("click", function () {
           if (state.armedCancelId === booking.id) {
-            if (tg) sendPayload(buildCancelPayload(booking.id));
-            else {
+            if (!tg) {
               sendNote.hidden = false;
               sendNote.textContent = "This preview runs outside Telegram, so nothing was sent. Open it from the bot to cancel.";
+              return;
             }
+            if (!canSendData(tg)) {
+              // Menu launch: offer the deep link instead of a send
+              // that would never arrive.
+              renderCancelLink(booking.id);
+              return;
+            }
+            sendPayload(buildCancelPayload(booking.id));
             return;
           }
           state.armedCancelId = booking.id;

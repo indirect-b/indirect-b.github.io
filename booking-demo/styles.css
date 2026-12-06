@@ -180,6 +180,21 @@ h1 {
   color: var(--accent);
 }
 .hint { margin: 4px 0 10px; font-size: 13px; color: var(--tg-hint, var(--muted)); }
+/* Menu-launch fallback notice: the deep link must be unmissable. */
+.notice {
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.notice a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+}
 .empty {
   margin: 10px 0;
   padding: 14px 2px;
