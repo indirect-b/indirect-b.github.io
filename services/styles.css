@@ -395,6 +395,8 @@ main > section {
 }
 .demo > p { color: var(--text-2); max-width: 52ch; }
 .demo .btn { margin-top: 8px; }
+.demo-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.demo-links .btn { margin-top: 0; }
 
 /* ---------- Pricing ---------- */
 
