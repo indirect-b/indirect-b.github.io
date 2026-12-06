@@ -99,6 +99,8 @@
         <label><input type="radio" name="direction" value="below"> Below</label>
       </fieldset>
       <p class="field-error" id="alert-error" hidden></p>
+      <p class="send-note" id="alert-send-note" hidden>Opened from the menu — this view can't send to the bot. Tap the link below to set the alert in chat instead.</p>
+      <p class="deeplink" id="alert-link-wrap" hidden><a id="alert-deeplink" href="#" target="_blank" rel="noopener"></a></p>
       <button type="submit" class="btn-primary">Set alert</button>
     </form>
   </section>
@@ -111,6 +113,8 @@
       <input id="change-input" type="text" inputmode="lowercase" autocomplete="off"
              placeholder="e.g. ethereum" spellcheck="false">
       <p class="field-error" id="change-error" hidden></p>
+      <p class="send-note" id="change-send-note" hidden>Opened from the menu — this view can't send to the bot. Tap the link below to request the change in chat instead.</p>
+      <p class="deeplink" id="change-link-wrap" hidden><a id="change-deeplink" href="#" target="_blank" rel="noopener"></a></p>
       <button type="submit" class="btn-primary">Request token change</button>
     </form>
   </section>

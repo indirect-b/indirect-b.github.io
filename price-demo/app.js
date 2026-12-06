@@ -21,6 +21,17 @@
  * price, a direction outside above/below, or a token the bot has
  * not validated against CoinGecko.
  *
+ * Menu-button launch (6 Dec 2026): sendData only works when the
+ * app is opened from the bot's INLINE button. From the menu button
+ * the app gets no usable sendData path (no sendData function, or
+ * initData carries a query_id) and a send would silently never
+ * reach the bot — the old code even said "Already sent" for an
+ * alert that went nowhere. So every submit first checks
+ * canSendData(); when it cannot deliver, the app shows a VISIBLE
+ * deep link (t.me/<bot>?start=alert_... / token_...) plus an
+ * explanation, and NEVER claims the action was sent. The bot
+ * handles those deep links in /start (see handlers).
+ *
  * Standalone mode (opened from the menu button, no snapshot): the
  * user types a CoinGecko ID and the board loads it.
  */
@@ -36,6 +47,10 @@ var REFRESH_MS = 30000;
 var REVEAL_MAX_MS = 1400;
 var COINGECKO_ID_RE = /^[a-z0-9][a-z0-9\-]*$/;
 var MAX_COINGECKO_ID_LEN = 64;
+// Fallback when the app opens with no snapshot (menu button): this
+// demo bot's own public username, used for the deep links. The
+// snapshot carries the real username when the bot sent one.
+var BOT_USERNAME_FALLBACK = "indirect_price_demo_bot";
 
 /* ---------- Pure formatting ---------- */
 
@@ -108,6 +123,96 @@ function buildPricePayload(parts) {
   }
   if (!payload.alert && !payload.token_change) return { error: "Nothing to change." };
   return { json: JSON.stringify(payload), payload: payload };
+}
+
+/* ---------- Deep links (menu-launch fallback) ---------- */
+
+// Telegram delivers sendData ONLY for apps launched from an inline
+// button. Menu-button launches carry a query_id in initData instead
+// — there sendData throws — and some clients have no sendData at
+// all on a menu launch. Both must fall back to the deep link.
+function sendDataAvailable(initDataUnsafe) {
+  return !(initDataUnsafe && initDataUnsafe.query_id);
+}
+
+function canSendData() {
+  return !!tg && typeof tg.sendData === "function" &&
+    sendDataAvailable(tg.initDataUnsafe);
+}
+
+// t.me/<bot>?start=alert_above_50000 — the bot registers the alert
+// in /start (see handlers._register_alert_from_link). The target is
+// a validated number, so it is URL-safe as-is.
+function buildAlertDeepLink(botUsername, target, direction) {
+  if (!botUsername || target == null || !isFinite(target) || target <= 0) return null;
+  if (direction !== "above" && direction !== "below") return null;
+  return "https://t.me/" + botUsername + "?start=alert_" + direction + "_" + String(target);
+}
+
+// t.me/<bot>?start=token_ethereum — admin-only, validated by the
+// bot against CoinGecko exactly like /settoken.
+function buildTokenDeepLink(botUsername, coingeckoId) {
+  var id = validateCoingeckoId(coingeckoId);
+  if (!botUsername || !id) return null;
+  return "https://t.me/" + botUsername + "?start=token_" + id;
+}
+
+// The alert deep link, kept visible whenever sendData cannot
+// deliver the alert (menu launch, or no sendData at all). Rendered
+// from the current input on every keystroke and at init — NOT only
+// behind a click handler — so the user always sees a tappable way
+// to set the alert. (Live bug, 6 Dec 2026: tapping "Set alert"
+// from the menu launch said "Already sent" while nothing reached
+// the bot.)
+function renderAlertLink() {
+  var wrap = $("alert-link-wrap");
+  var link = $("alert-deeplink");
+  var note = $("alert-send-note");
+  if (!wrap || !link) return;
+  var direction = "above";
+  var radios = document.querySelectorAll('input[name="direction"]');
+  for (var i = 0; i < radios.length; i++) {
+    if (radios[i].checked) direction = radios[i].value;
+  }
+  var raw = $("alert-price") ? $("alert-price").value : "";
+  var target = raw.trim() === "" ? null : Number(raw);
+  if (target == null || !isFinite(target) || target <= 0 ||
+      (!state.sendFailed && canSendData())) {
+    wrap.hidden = true;
+    if (note) note.hidden = true;
+    return;
+  }
+  var url = buildAlertDeepLink(state.botUsername, target, direction);
+  if (!url) {
+    wrap.hidden = true;
+    if (note) note.hidden = true;
+    return;
+  }
+  link.href = url;
+  link.textContent = "Set a $" + target + " " + direction + " alert in chat →";
+  wrap.hidden = false;
+  if (note) note.hidden = false;
+}
+
+// Same fallback for the token-change request.
+function renderTokenLink() {
+  var wrap = $("change-link-wrap");
+  var link = $("change-deeplink");
+  var note = $("change-send-note");
+  if (!wrap || !link) return;
+  var url = buildTokenDeepLink(
+    state.botUsername,
+    $("change-input") ? $("change-input").value : ""
+  );
+  if (!url || (!state.sendFailed && canSendData())) {
+    wrap.hidden = true;
+    if (note) note.hidden = true;
+    return;
+  }
+  link.href = url;
+  link.textContent = "Request this token change in chat →";
+  wrap.hidden = false;
+  if (note) note.hidden = false;
 }
 
 /* ---------- API parsing (mirrors price_api.py) ---------- */
@@ -221,10 +326,13 @@ var state = {
   token: null,          // {symbol, coingecko_id, contract, chain}
   isAdmin: false,
   standalone: false,
+  botUsername: BOT_USERNAME_FALLBACK,
   info: null,           // last live parse (Dexscreener or CoinGecko)
   cgInfo: null,         // CoinGecko parse, for high/low when Dexscreener is primary
   lastPrice: null,
   sent: false,
+  sendFailed: false, // sendData threw once: it will not work this
+                     // visit — keep the deep link visible.
   refreshTimer: null,
   revealed: false,
 };
@@ -498,10 +606,25 @@ function sendToBot(parts) {
   if (state.sent) return { error: "Already sent — the bot is confirming it in the chat." };
   var built = buildPricePayload(parts);
   if (built.error) return { error: built.error };
-  if (!tg || typeof tg.sendData !== "function") {
-    return { error: "Open this board from the bot to send it." };
+  if (!canSendData()) {
+    // Menu / inline launch: sendData cannot deliver this payload.
+    // Never claim it was sent — show the deep link instead.
+    if (parts.alert) renderAlertLink();
+    if (parts.tokenChange) renderTokenLink();
+    return { error: "needs_deeplink" };
   }
-  tg.sendData(built.json);
+  try {
+    tg.sendData(built.json);
+  } catch (e) {
+    // sendData threw (client restriction, closed app, ...): the
+    // payload did NOT reach the bot. Remember the failure so the
+    // deep link stays visible, and fall back to it instead of
+    // leaving the user believing it was sent.
+    state.sendFailed = true;
+    if (parts.alert) renderAlertLink();
+    if (parts.tokenChange) renderTokenLink();
+    return { error: "needs_deeplink" };
+  }
   state.sent = true;
   // Double-submit guard: sendData closes the app, but a fast second
   // tap before it closes must not send the same payload twice.
@@ -509,6 +632,23 @@ function sendToBot(parts) {
     b.disabled = true;
   });
   return { sent: true };
+}
+
+var DEEPLINK_ERROR =
+  "This board can't send to the bot from here — tap the link below to set it in chat instead.";
+
+function showSendResult(form, result) {
+  // form: "alert" or "change". Returns true when the payload was
+  // sent; false shows the right inline error instead.
+  if (!result.error) {
+    showFieldError(form === "alert" ? "alert-error" : "change-error", null);
+    return true;
+  }
+  showFieldError(
+    form === "alert" ? "alert-error" : "change-error",
+    result.error === "needs_deeplink" ? DEEPLINK_ERROR : result.error
+  );
+  return false;
 }
 
 function showFieldError(id, message) {
@@ -538,6 +678,7 @@ function init() {
     };
     state.isAdmin = !!snapshot.is_admin;
     state.standalone = false;
+    if (snapshot.bot_username) state.botUsername = snapshot.bot_username;
     renderLastSeen(snapshot);
     renderCurrentAlert(snapshot);
   } else {
@@ -584,21 +725,27 @@ function init() {
     for (var i = 0; i < radios.length; i++) {
       if (radios[i].checked) direction = radios[i].value;
     }
-    var result = sendToBot({
+    showSendResult("alert", sendToBot({
       alert: { target: $("alert-price").value, direction: direction },
-    });
-    if (result.error) showFieldError("alert-error", result.error);
-    else showFieldError("alert-error", null);
+    }));
   });
 
   $("change-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var result = sendToBot({
+    showSendResult("change", sendToBot({
       tokenChange: { coingecko_id: $("change-input").value },
-    });
-    if (result.error) showFieldError("change-error", result.error);
-    else showFieldError("change-error", null);
+    }));
   });
+
+  // Keep the deep links in sync with what the user types, so they
+  // are already visible before any tap in a menu launch.
+  $("alert-price").addEventListener("input", renderAlertLink);
+  document.querySelectorAll('input[name="direction"]').forEach(function (r) {
+    r.addEventListener("change", renderAlertLink);
+  });
+  $("change-input").addEventListener("input", renderTokenLink);
+  renderAlertLink();
+  renderTokenLink();
 
   if (tg) {
     tg.MainButton.setText("Send to bot");
@@ -617,11 +764,19 @@ function init() {
       }
       var result = sendToBot(parts);
       if (result.error) {
-        if (parts.alert) showFieldError("alert-error", result.error);
-        else showFieldError("change-error", result.error);
+        // Menu launch: the MainButton cannot send either — the
+        // deep link (rendered by sendToBot) is the way through.
+        if (parts.alert) showSendResult("alert", result);
+        else showSendResult("change", result);
       }
     });
     var updateMainButton = function () {
+      // No sendData on a menu launch: the MainButton would throw,
+      // so keep it hidden and let the deep link do the job.
+      if (!canSendData()) {
+        tg.MainButton.hide();
+        return;
+      }
       var hasAlert = $("alert-price").value.trim() !== "";
       var hasChange = $("change-input").value.trim() !== "";
       if (hasAlert || hasChange) tg.MainButton.show();
@@ -668,6 +823,9 @@ if (typeof module !== "undefined" && module.exports) {
     tapeText: tapeText,
     decodeSnapshot: decodeSnapshot,
     snapshotFromUrl: snapshotFromUrl,
+    sendDataAvailable: sendDataAvailable,
+    buildAlertDeepLink: buildAlertDeepLink,
+    buildTokenDeepLink: buildTokenDeepLink,
     DEXSCREENER_BASE: DEXSCREENER_BASE,
     COINGECKO_BASE: COINGECKO_BASE,
     FETCH_TIMEOUT_MS: FETCH_TIMEOUT_MS,
